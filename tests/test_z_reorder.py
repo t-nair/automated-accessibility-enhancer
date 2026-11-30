@@ -643,15 +643,39 @@ def test_content_shapes_keep_the_order_the_author_gave_them():
 
 
 def build_positioned_slide(boxes):
-    """A blank slide with text boxes given as (name, left, top) in inches, in z-order."""
+    """A blank slide with text boxes given as (name, left, top) in inches, in z-order.
+
+    Each box is given text, because an empty one is decoration that a screen reader
+    never announces, and the reading order check leaves those out.
+    """
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
 
     for name, left, top in boxes:
         box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(3), Inches(1))
         box.name = name
+        box.text_frame.text = f"text of {name}"
 
     return slide
+
+
+# a fifth of what this check reported on real decks was flowchart arrows and
+# connectors, which a screen reader passes over without a word
+def test_a_shape_that_announces_nothing_is_not_reported():
+    slide = build_positioned_slide([("Lower", 1, 4)])
+    arrow = slide.shapes.add_shape(MSO_SHAPE.DOWN_ARROW, Inches(1), Inches(2), Inches(1), Inches(1))
+    arrow.name = "Down Arrow 3"
+
+    assert z_reorder.find_out_of_visual_order(slide) == []
+
+
+def test_the_same_shape_is_reported_once_it_has_text():
+    slide = build_positioned_slide([("Lower", 1, 4)])
+    arrow = slide.shapes.add_shape(MSO_SHAPE.DOWN_ARROW, Inches(1), Inches(2), Inches(1), Inches(1))
+    arrow.name = "Down Arrow 3"
+    arrow.text_frame.text = "then this happens"
+
+    assert z_reorder.find_out_of_visual_order(slide) == [("Down Arrow 3", "Lower")]
 
 
 def test_a_shape_above_another_but_read_after_it_is_found():

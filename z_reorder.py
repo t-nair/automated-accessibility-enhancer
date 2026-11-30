@@ -817,14 +817,30 @@ def get_position(shape):
     return left, top, left + width, top + height
 
 
+# a shape with no text, no picture and no table is decoration. A screen reader
+# announces nothing for it, so where it sits in the reading order cannot be wrong.
+# Flowchart arrows and connectors were a fifth of what the check below reported.
+def is_announced(shape):
+    if is_picture(shape) or get_shape_type(shape) == MSO_SHAPE_TYPE.GROUP:
+        return True
+
+    if getattr(shape, "has_table", False):
+        return True
+
+    return bool(shape.has_text_frame and shape.text.strip())
+
+
 def find_out_of_visual_order(slide, titles=()):
     """Content shapes that sit above another shape in the same column but are read after it.
 
     Returns (later shape name, earlier shape name) pairs, at most one per shape.
     Only shapes stacked in one column are compared: side-by-side shapes could be
-    two columns or one row, and which to read first is the author's call.
+    two columns or one row, and which to read first is the author's call. Shapes a
+    screen reader announces nothing for are left out, so an arrow drawn across a
+    flowchart is not reported as being in the wrong place.
     """
-    shapes = [shape for shape in slide.shapes if get_reading_rank(shape, titles) == 2]
+    shapes = [shape for shape in slide.shapes
+              if get_reading_rank(shape, titles) == 2 and is_announced(shape)]
     positions = [get_position(shape) for shape in shapes]
     found = []
 
