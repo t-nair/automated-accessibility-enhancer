@@ -111,8 +111,17 @@
 
                 <section class="tab-panel" id="panel-summary" role="tabpanel" aria-labelledby="tab-summary">
                     <p class="score-line">
-                        <strong class="score">{{ report.score }}/100</strong>
-                        as uploaded, against WCAG 2.1 AA
+                        {% if report.fixed_count %}
+                            We fixed <strong>{{ report.fixed_count }}</strong>
+                            problem{{ "s" if report.fixed_count != 1 }}:
+                            <strong class="score was">{{ report.score }}/100</strong>
+                            &rarr;
+                            <strong class="score">{{ report.score_after }}/100</strong>
+                            against WCAG 2.1 AA
+                        {% else %}
+                            <strong class="score">{{ report.score }}/100</strong>
+                            as uploaded, against WCAG 2.1 AA
+                        {% endif %}
                     </p>
 
                     <ul class="overview-list">
@@ -125,18 +134,25 @@
                         {% endif %}
                     </ul>
 
-                    <h4>What to fix ({{ report.findings|length }})</h4>
+                    <h4>What to fix ({{ report.problems|length }})</h4>
 
-                    {% if report.findings %}
+                    {% if report.problems %}
                         <ul class="problem-list">
-                            {% for finding in report.findings %}
+                            {% for problem in report.problems %}
                                 <li class="problem-item">
-                                    <span class="problem-kind severity-{{ finding.severity }}">{{ finding.severity }}</span>
+                                    <span class="problem-kind severity-{{ problem.severity }}">{{ problem.severity }}</span>
                                     <span class="problem-body">
                                         <span class="problem-where">
-                                            {% if finding.slide %}Slide {{ finding.slide }} &middot; {% endif %}{{ finding.wcag }}
+                                            {{ problem.wcag }}
+                                            {% if problem.times > 1 %}
+                                                &middot; {{ problem.times }} places
+                                            {% endif %}
+                                            {% if problem.slides %}
+                                                &middot; slide{{ "s" if problem.slides|length > 1 }}
+                                                {{ problem.slides|join(", ") }}
+                                            {% endif %}
                                         </span>
-                                        <span class="problem-detail">{{ finding.summary }}</span>
+                                        <span class="problem-detail">{{ problem.summary }}</span>
                                     </span>
                                 </li>
                             {% endfor %}

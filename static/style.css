@@ -876,3 +876,9 @@ nav .account {
 .report-bug-actions .secondary:hover {
     background-color: #eef3f8;
 }
+
+/* the score the file came in with, next to the one it has now */
+.score-line .score.was {
+    color: #5a6673;
+    font-weight: 600;
+}

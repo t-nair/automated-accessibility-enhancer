@@ -9,7 +9,7 @@ import threading
 from datetime import datetime, timedelta
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, session, send_file
 from werkzeug.utils import secure_filename
-from z_reorder import process_one_file
+from z_reorder import process_one_file, group_findings
 import pdf_runner
 from pdf_runner import process_one_pdf
 import auth
@@ -483,6 +483,11 @@ def details(submission_id):
         # the same findings arranged by slide. A PDF, or anything processed before
         # this existed, has none, and the page shows the text report instead.
         report = storage.read_report_data(matching_submission)
+
+    # reports written before the summary listed one line per check have the findings
+    # but not the grouping, so group them on the way to the page
+    if report is not None and not report.get("problems"):
+        report["problems"] = group_findings(report.get("findings") or [])
 
     return render_template("details.html", submission=matching_submission,
                            report_text=report_text, report=report)

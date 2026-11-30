@@ -230,17 +230,99 @@ def test_the_report_is_not_empty(folders, fake_captions):
 
 
 def test_the_score_counts_each_severity():
-    summary = z_reorder.severity_summary(["critical", "serious", "serious", "minor"])
+    summary = z_reorder.severity_summary([
+        ("critical", "Image has no real description"),
+        ("serious", "Text with too little contrast"),
+        ("serious", "Text with too little contrast"),
+        ("minor", "Table has empty cells"),
+    ])
 
     assert "Accessibility score: 79/100" in summary
     assert "1 critical, 2 serious, 0 moderate, 1 minor" in summary
 
 
 def test_the_score_never_goes_below_zero():
-    assert "score: 0/100" in z_reorder.severity_summary(["critical"] * 20)
+    every_check = [("critical", f"check {number}") for number in range(20)]
+
+    assert "score: 0/100" in z_reorder.severity_summary(every_check)
 
 
-def test_the_report_opens_with_counts_by_severity(folders, fake_captions):
+# one grey colour used in every code block is one thing to fix, so it must not cost the
+# same as that many separate problems. A real lecture scored 26 before this.
+def test_one_check_firing_many_times_cannot_sink_the_score():
+    once = z_reorder.score_from_issues([("serious", "Text with too little contrast")])
+    many = z_reorder.score_from_issues([("serious", "Text with too little contrast")] * 14)
+
+    assert once == 95
+    assert many == 100 - z_reorder.MOST_POINTS_PER_CHECK
+    assert many > 70
+
+
+def test_different_checks_are_still_counted_separately():
+    mixed = z_reorder.score_from_issues(
+        [("serious", "Text with too little contrast")] * 14 + [("serious", "Slide has no title")] * 14)
+
+    assert mixed == 100 - (2 * z_reorder.MOST_POINTS_PER_CHECK)
+
+
+def test_the_after_score_counts_only_what_is_left_for_a_person():
+    # the deck arrived with a missing title we cannot write and two we reordered
+    issues = [("serious", "Slide has no title")] + [("moderate", "Title was out of reading order")] * 2
+    findings = [{"severity": "serious", "summary": "Slide has no title"}]
+
+    assert z_reorder.score_from_issues(issues) == 91
+    assert z_reorder.score_after_fixes(findings) == 95
+
+
+def test_a_file_we_fixed_completely_scores_full_marks_afterwards():
+    assert z_reorder.score_after_fixes([]) == 100
+
+
+def test_the_report_opens_with_what_changed():
+    issues = [("serious", "Image has no real description")] * 3
+    opening = z_reorder.severity_summary(issues, findings=[]).splitlines()[0]
+
+    assert opening.startswith("We fixed 3 problem(s)")
+    assert "85/100 to 100/100" in opening
+
+
+def test_a_file_with_nothing_we_could_fix_does_not_claim_an_improvement():
+    issues = [("serious", "Text with too little contrast")]
+    findings = [{"severity": "serious", "summary": "Text with too little contrast"}]
+    opening = z_reorder.severity_summary(issues, findings).splitlines()[0]
+
+    assert "Nothing here could be fixed automatically" in opening
+    assert "We fixed" not in opening
+
+
+# the PDF report shares this function but has no findings list
+def test_a_report_without_findings_still_gets_one_score():
+    opening = z_reorder.severity_summary([("moderate", "Page needs a person to check it")]).splitlines()[0]
+
+    assert opening == "Accessibility score: 98/100 (as uploaded)"
+
+
+def test_the_summary_lists_one_line_per_check_with_a_count():
+    findings = [
+        {"slide": 4, "severity": "serious", "wcag": "WCAG 1.4.3",
+         "summary": "Text with too little contrast", "detail": "1.83:1"},
+        {"slide": 9, "severity": "serious", "wcag": "WCAG 1.4.3",
+         "summary": "Text with too little contrast", "detail": "1.83:1, and a different snippet"},
+        {"slide": 11, "severity": "moderate", "wcag": "WCAG 1.3.2",
+         "summary": "Read in a different order than it appears", "detail": "a shape"},
+    ]
+
+    groups = z_reorder.group_findings(findings)
+
+    assert len(groups) == 2
+    # the worse problem comes first, and the slides are named rather than repeated
+    assert groups[0]["summary"] == "Text with too little contrast"
+    assert groups[0]["times"] == 2
+    assert groups[0]["slides"] == [4, 9]
+    assert groups[1]["times"] == 1
+
+
+def test_the_report_opens_with_what_we_fixed_then_counts_by_severity(folders, fake_captions):
     input_folder, output_folder = folders
     copy_fixture("issue_missing_alt_text.pptx", input_folder)
 
@@ -249,8 +331,10 @@ def test_the_report_opens_with_counts_by_severity(folders, fake_captions):
     with open(os.path.join(output_folder, "issue_missing_alt_text_alt_text"), encoding="utf-8") as f:
         report = f.read()
 
-    assert report.startswith("Accessibility score: ")
-    assert "Issues by severity: 1 critical" in report
+    # the person wants to know what changed, so that comes before the raw counts
+    assert report.startswith("We fixed 1 problem(s)")
+    assert "90/100 to 100/100" in report
+    assert "Issues by severity, as uploaded: 1 critical" in report
     assert "[critical] The image had no real description" in report
 
 
