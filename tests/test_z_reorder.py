@@ -729,8 +729,11 @@ def test_content_shapes_keep_the_order_the_author_gave_them():
 def build_positioned_slide(boxes):
     """A blank slide with text boxes given as (name, left, top) in inches, in z-order.
 
-    Each box is given text, because an empty one is decoration that a screen reader
-    never announces, and the reading order check leaves those out.
+    Each box holds a sentence of body text. It needs text at all because an empty
+    box is decoration that a screen reader never announces, and the reading order
+    check leaves those out. It needs a whole sentence because a short line near the
+    top of a slide is what the title model looks for, and a box it picks as the
+    title is moved to the front before the reading order check ever sees it.
     """
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[6])
@@ -738,7 +741,7 @@ def build_positioned_slide(boxes):
     for name, left, top in boxes:
         box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(3), Inches(1))
         box.name = name
-        box.text_frame.text = f"text of {name}"
+        box.text_frame.text = BODY_TEXT
 
     return slide
 
