@@ -403,19 +403,42 @@ td .delete-form {
 }
 
 .score-line {
-    background-color: #ffffff;
-    border: 1px solid #dce0e4;
-    border-left: 4px solid #1c3d5a;
-    border-radius: 6px;
-    padding: 14px 18px;
-    margin: 0 0 12px 0;
+    margin: 4px 0 18px 0;
+    text-align: center;
     color: #555;
 }
 
+.score-change {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin: 0;
+}
+
 .score {
-    font-size: 1.9em;
+    font-size: 2.6em;
+    font-weight: 700;
+    line-height: 1.1;
     color: #222;
-    margin-right: 4px;
+}
+
+/* the arrow sits between two numbers this large, so at body size it reads as
+   punctuation rather than as the thing that happened */
+.score-arrow {
+    font-size: 2em;
+    line-height: 1;
+    color: #1c3d5a;
+}
+
+.score-against {
+    margin: 2px 0 0 0;
+    font-size: 0.9em;
+}
+
+.score-fixed {
+    margin: 12px 0 0 0;
+    color: #222;
 }
 
 .overview-list {
@@ -877,8 +900,3 @@ nav .account {
     background-color: #eef3f8;
 }
 
-/* the score the file came in with, next to the one it has now */
-.score-line .score.was {
-    color: #5a6673;
-    font-weight: 600;
-}

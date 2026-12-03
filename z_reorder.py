@@ -1755,11 +1755,11 @@ def opening_line(issues, findings, score):
     fixed = len(issues) - len(findings)
 
     if not fixed:
-        return (f"Nothing here could be fixed automatically. This file scores {score}/100 "
-                f"against WCAG 2.1 AA, and {len(findings)} problem(s) need a person.\n")
+        return (f"Nothing here could be fixed automatically. This file scores {score}/100, "
+                f"and {len(findings)} problem(s) need a person.\n")
 
-    return (f"We fixed {fixed} problem(s), taking this file from {score}/100 to {after}/100 "
-            f"against WCAG 2.1 AA. {len(findings)} problem(s) still need a person.\n")
+    return (f"We fixed {fixed} problem(s), taking this file from {score}/100 to {after}/100. "
+            f"{len(findings)} problem(s) still need a person.\n")
 
 
 # the checks that fired often enough to reach the cap, so the report can name them

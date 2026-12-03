@@ -110,19 +110,25 @@
                 </div>
 
                 <section class="tab-panel" id="panel-summary" role="tabpanel" aria-labelledby="tab-summary">
-                    <p class="score-line">
+                    <div class="score-line">
                         {% if report.fixed_count %}
-                            We fixed <strong>{{ report.fixed_count }}</strong>
-                            problem{{ "s" if report.fixed_count != 1 }}:
-                            <strong class="score was">{{ report.score }}/100</strong>
-                            &rarr;
-                            <strong class="score">{{ report.score_after }}/100</strong>
-                            against WCAG 2.1 AA
+                            <p class="score-change">
+                                <span class="score">{{ report.score }}/100</span>
+                                <span class="score-arrow" aria-hidden="true">&rarr;</span>
+                                <span class="visually-hidden">improved to</span>
+                                <span class="score">{{ report.score_after }}/100</span>
+                            </p>
+                            <p class="score-fixed">
+                                <strong>We fixed {{ report.fixed_count }}
+                                problem{{ "s" if report.fixed_count != 1 }}</strong>
+                            </p>
                         {% else %}
-                            <strong class="score">{{ report.score }}/100</strong>
-                            as uploaded, against WCAG 2.1 AA
+                            <p class="score-change">
+                                <span class="score">{{ report.score }}/100</span>
+                            </p>
+                            <p class="score-against">as uploaded</p>
                         {% endif %}
-                    </p>
+                    </div>
 
                     <ul class="overview-list">
                         <li><strong>{{ report.stats.slides }}</strong> slides</li>
@@ -134,7 +140,7 @@
                         {% endif %}
                     </ul>
 
-                    <h4>What to fix ({{ report.problems|length }})</h4>
+                    <h4>What to fix ({{ report.findings|length }})</h4>
 
                     {% if report.problems %}
                         <ul class="problem-list">
