@@ -195,12 +195,13 @@ def pdf_report_text(original_filename, manifest):
     inspection = manifest["inspection"]
     pages_to_review = [page for page in inspection["pages"] if page["needs_review"]]
 
-    # a missing language is serious (WCAG 3.1.1), a page a person must check is moderate
-    issues = ["moderate"] * len(pages_to_review)
+    # a missing language is serious (WCAG 3.1.1), a page a person must check is moderate.
+    # Each issue says which check found it, so one check repeated cannot sink the score.
+    issues = [("moderate", "Page needs a person to check it")] * len(pages_to_review)
     language = inspection["language"]
 
     if not language:
-        issues.append("serious")
+        issues.append(("serious", "Language"))
 
     lines = [
         severity_summary(issues),

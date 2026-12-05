@@ -604,11 +604,12 @@ def process_one_file(filename, directory, new_directory, progress_callback=None,
         # the details go to memory first, so the score can be written above them
         details = io.StringIO()
         counts = fix_titles_and_log_alt_text(prs, details, filename, progress_callback)
-        language_issues, language_changes = report_and_set_language(prs, details, filename, language)
+        language_issues, language_changes, language_findings = report_and_set_language(prs, details, filename, language)
+        counts["findings"] += language_findings
         issues = counts["issues"] + language_issues
 
         with open(alt_text_output_file, "w", encoding="utf-8") as f:
-            f.write(severity_summary(issues))
+            f.write(severity_summary(issues, counts["findings"]))
             f.write(changes_summary(counts["changes"] + language_changes))
             f.write(details.getvalue())
 
@@ -817,14 +818,30 @@ def get_position(shape):
     return left, top, left + width, top + height
 
 
+# a shape with no text, no picture and no table is decoration. A screen reader
+# announces nothing for it, so where it sits in the reading order cannot be wrong.
+# Flowchart arrows and connectors were a fifth of what the check below reported.
+def is_announced(shape):
+    if is_picture(shape) or get_shape_type(shape) == MSO_SHAPE_TYPE.GROUP:
+        return True
+
+    if getattr(shape, "has_table", False):
+        return True
+
+    return bool(shape.has_text_frame and shape.text.strip())
+
+
 def find_out_of_visual_order(slide, titles=()):
     """Content shapes that sit above another shape in the same column but are read after it.
 
     Returns (later shape name, earlier shape name) pairs, at most one per shape.
     Only shapes stacked in one column are compared: side-by-side shapes could be
-    two columns or one row, and which to read first is the author's call.
+    two columns or one row, and which to read first is the author's call. Shapes a
+    screen reader announces nothing for are left out, so an arrow drawn across a
+    flowchart is not reported as being in the wrong place.
     """
-    shapes = [shape for shape in slide.shapes if get_reading_rank(shape, titles) == 2]
+    shapes = [shape for shape in slide.shapes
+              if get_reading_rank(shape, titles) == 2 and is_announced(shape)]
     positions = [get_position(shape) for shape in shapes]
     found = []
 
@@ -1572,6 +1589,73 @@ SEVERITIES = ("critical", "serious", "moderate", "minor")
 # the same habits. Scale by slide count if people find that unfair.
 SEVERITY_POINTS = {"critical": 10, "serious": 5, "moderate": 2, "minor": 1}
 
+# one colour choice, or one habit, repeated on every slide is still one thing to fix, so
+# a single check can only take so much off. A real lecture with grey code comments on
+# fourteen slides scored 26 before this, which reads as a broken deck when one colour is
+# wrong. Raise it if people want a long run of the same problem to hurt more.
+MOST_POINTS_PER_CHECK = 15
+
+
+# issues holds a (severity, check) pair for every problem found in the file as it was
+# uploaded, including the ones we fixed, so the score describes what arrived
+def score_from_issues(issues):
+    times_found = {}
+
+    for pair in issues:
+        times_found[pair] = times_found.get(pair, 0) + 1
+
+    taken_off = 0
+
+    for (severity, check), times in times_found.items():
+        taken_off += min(times * SEVERITY_POINTS[severity], MOST_POINTS_PER_CHECK)
+
+    return max(0, 100 - taken_off)
+
+
+# What the file scores once our changes are in. The problems we fixed are gone, so
+# what is left is the findings: the ones only a person can settle. Worked out from
+# the findings rather than by running every check again, which would mean a second
+# pass over every image.
+def score_after_fixes(findings):
+    return score_from_issues([(finding["severity"], finding["summary"]) for finding in findings])
+
+
+def count_severities(issues):
+    counted = {severity: 0 for severity in SEVERITIES}
+
+    for severity, check in issues:
+        counted[severity] += 1
+
+    return counted
+
+
+# the summary tab lists one line per check rather than one per shape, because fourteen
+# lines saying the same thing bury the rest of the report
+def group_findings(findings):
+    groups = []
+    found_already = {}
+
+    for finding in findings:
+        key = (finding["severity"], finding["summary"])
+
+        if key not in found_already:
+            found_already[key] = {"severity": finding["severity"], "wcag": finding["wcag"],
+                                  "summary": finding["summary"], "times": 0, "slides": []}
+            groups.append(found_already[key])
+
+        group = found_already[key]
+        group["times"] += 1
+
+        if finding["slide"] is not None and finding["slide"] not in group["slides"]:
+            group["slides"].append(finding["slide"])
+
+    for group in groups:
+        group["slides"].sort()
+
+    groups.sort(key=lambda group: (SEVERITIES.index(group["severity"]), -group["times"]))
+
+    return groups
+
 
 SLIDE_IN_LINE = re.compile(r"^Slide ([0-9]+)")
 
@@ -1607,7 +1691,7 @@ def note_findings(findings, severity, wcag, summary, lines):
 
 
 def write_report_data(path, prs, counts, issues, language_issues):
-    counted = {severity: issues.count(severity) for severity in SEVERITIES}
+    counted = count_severities(issues)
     slides = []
 
     for number in range(1, len(prs.slides) + 1):
@@ -1618,9 +1702,12 @@ def write_report_data(path, prs, counts, issues, language_issues):
         })
 
     data = {
-        "score": max(0, 100 - sum(SEVERITY_POINTS[severity] * n for severity, n in counted.items())),
+        "score": score_from_issues(issues),
+        "score_after": score_after_fixes(counts["findings"]),
+        "fixed_count": len(issues) - len(counts["findings"]),
         "severity_counts": counted,
         "findings": counts["findings"],
+        "problems": group_findings(counts["findings"]),
         "whole_file_findings": [finding for finding in counts["findings"] if finding["slide"] is None],
         "language_issues": len(language_issues),
         "slides": slides,
@@ -1637,17 +1724,58 @@ def write_report_data(path, prs, counts, issues, language_issues):
         json.dump(data, f, indent=2)
 
 
-def severity_summary(issues):
+def severity_summary(issues, findings=None):
     """The report's opening lines: a score out of 100 and how many problems of each severity.
 
-    issues has one severity per problem found in the file as it was uploaded, including
-    the ones that were fixed, so the score says how accessible the original was.
+    issues has a (severity, check) pair per problem found in the file as it was uploaded,
+    including the ones that were fixed, so the score says how accessible the original was.
     """
-    counts = {severity: issues.count(severity) for severity in SEVERITIES}
-    score = max(0, 100 - sum(SEVERITY_POINTS[severity] * n for severity, n in counts.items()))
+    counts = count_severities(issues)
+    score = score_from_issues(issues)
     by_severity = ", ".join(f"{n} {severity}" for severity, n in counts.items())
+    summary = opening_line(issues, findings, score) + f"Issues by severity, as uploaded: {by_severity}\n"
 
-    return f"Accessibility score: {score}/100 (as uploaded)\nIssues by severity: {by_severity}\n"
+    # otherwise fourteen problems next to a score of 81 reads like a mistake
+    capped = capped_checks(issues)
+
+    if capped:
+        summary += (f"One check takes off at most {MOST_POINTS_PER_CHECK} points, because the same problem "
+                    f"repeated is usually one thing to fix. Capped here: {', '.join(capped)}." + "\n")
+
+    return summary
+
+
+# What changed comes first, because that is what the person wanted. A PDF report has
+# no findings list and so has one score, not two.
+def opening_line(issues, findings, score):
+    if findings is None:
+        return f"Accessibility score: {score}/100 (as uploaded)\n"
+
+    after = score_after_fixes(findings)
+    fixed = len(issues) - len(findings)
+
+    if not fixed:
+        return (f"Nothing here could be fixed automatically. This file scores {score}/100, "
+                f"and {len(findings)} problem(s) need a person.\n")
+
+    return (f"We fixed {fixed} problem(s), taking this file from {score}/100 to {after}/100. "
+            f"{len(findings)} problem(s) still need a person.\n")
+
+
+# the checks that fired often enough to reach the cap, so the report can name them
+def capped_checks(issues):
+    times_found = {}
+
+    for pair in issues:
+        times_found[pair] = times_found.get(pair, 0) + 1
+
+    names = []
+
+    for (severity, check), times in times_found.items():
+        if times * SEVERITY_POINTS[severity] > MOST_POINTS_PER_CHECK:
+            names.append(f"{check} ({times})")
+
+    return sorted(names)
 
 
 def changes_summary(changes):
@@ -1659,17 +1787,28 @@ def changes_summary(changes):
 
 
 def report_and_set_language(prs, f, filename, language=None):
-    """Gives back the severity of each language problem, and the change made if a language was set."""
+    """Gives back each language problem, the change made if a language was set, and the
+    problems a person is left with.
+
+    These used to count towards the score without ever reaching the findings, so they
+    never showed up in "What to fix" and the after score treated them as fixed.
+    """
     # what was found is written first, so the report describes the deck as it was uploaded
     issues = []
     changes = []
+    findings = []
 
     for problem in find_language_problems(prs):
         # two languages may be intended, a missing or broken code never is
         severity = "minor" if problem.startswith("more than one language") else "serious"
-        issues.append(severity)
+        issues.append((severity, "Language"))
         logging.warning(f"{filename}: language: {problem}")
         f.write(f" \n [{severity}] Language (WCAG 3.1.1, 3.1.2): {problem} \n")
+
+        # setting a language below puts every one of these right, so only an upload with
+        # no language chosen leaves anything for a person to do
+        if not language:
+            note_findings(findings, severity, "WCAG 3.1.1", "Language is not set correctly", [problem])
 
     if language:
         before = [get_default_language(prs) or "not set"] + sorted(get_run_languages(prs))
@@ -1682,7 +1821,7 @@ def report_and_set_language(prs, f, filename, language=None):
         logging.info(f"{filename}: language set to {language}.")
         f.write(f" \n Language set to {language} across the whole presentation. \n")
 
-    return issues, changes
+    return issues, changes, findings
 
 
 def count_images_needing_captions(prs):
@@ -1793,7 +1932,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
             severity = write_alt_text_line(shape, f, slide_text)
 
             if severity:
-                issues.append(severity)
+                issues.append((severity, "Image has no real description"))
 
             shape_records.append(describe_shape_for_report(shape, slide_number, needed_caption))
 
@@ -1811,14 +1950,14 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # already fixed, but listed so the score matches what was found
     if reordered_slides:
-        issues += ["moderate"] * len(reordered_slides)
+        issues += [("moderate", "Title was out of reading order")] * len(reordered_slides)
         slide_list = ", ".join(str(n) for n in reordered_slides)
         f.write(f" \n [moderate] Title, subtitle or footer was out of reading order, now fixed (WCAG 1.3.2): "
                 f"slides {slide_list} \n")
 
     # report only: the order of body text, pictures and tables is the author's call, so a person checks it
     if visual_order_lines:
-        issues += ["moderate"] * len(visual_order_lines)
+        issues += [("moderate", "Read in a different order than it appears")] * len(visual_order_lines)
         logging.warning(f"{filename}: {len(visual_order_lines)} shape(s) read after a shape below them.")
         f.write(" \n [moderate] Shapes read in a different order than they appear, check the Reading Order pane "
                 "(WCAG 1.3.2): \n")
@@ -1830,7 +1969,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: a generated title would be a guess, so a person adds the real one
     if untitled_slides:
-        issues += ["serious"] * len(untitled_slides)
+        issues += [("serious", "Slide has no title")] * len(untitled_slides)
         slide_list = ", ".join(str(n) for n in untitled_slides)
         logging.warning(f"{filename}: slides with no title: {slide_list}")
         f.write(f" \n [serious] Slides with no title (WCAG 2.4.2): {slide_list} \n")
@@ -1839,7 +1978,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: raising sizes can break the layout, so a person decides
     if small_text_lines:
-        issues += ["minor"] * len(small_text_lines)
+        issues += [("minor", "Text below the minimum size")] * len(small_text_lines)
         logging.warning(f"{filename}: {len(small_text_lines)} shape(s) with text below {MIN_FONT_PT:g} pt.")
         f.write(f" \n [minor] Text below {MIN_FONT_PT:g} pt (WCAG 1.4.4): \n")
 
@@ -1851,7 +1990,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
     # report only: the description may be one somebody wrote, and replacing a real
     # description is worse than leaving a weak one
     if copied_description_lines:
-        issues += ["serious"] * len(copied_description_lines)
+        issues += [("serious", "Description reads like a web page title")] * len(copied_description_lines)
         logging.warning(f"{filename}: {len(copied_description_lines)} description(s) that read like a page title.")
         f.write(" \n [serious] Description reads like the title of a web page rather than the picture, "
                 "left alone in case it was written on purpose (WCAG 1.1.1): \n")
@@ -1864,7 +2003,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
     # report only: the shape may be a leftover draft or may be placed that way on
     # purpose, and only the author knows which
     if offslide_lines:
-        issues += ["moderate"] * len(offslide_lines)
+        issues += [("moderate", "Shape sits outside the slide")] * len(offslide_lines)
         logging.warning(f"{filename}: {len(offslide_lines)} shape(s) sitting outside the slide.")
         f.write(" \n [moderate] Shape sits outside the slide, so nobody sees it but a screen reader still "
                 "reads it (WCAG 1.3.2): \n")
@@ -1876,7 +2015,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: what belongs in an empty cell is the author's to say
     if blank_cell_lines:
-        issues += ["minor"] * len(blank_cell_lines)
+        issues += [("minor", "Table has empty cells")] * len(blank_cell_lines)
         logging.warning(f"{filename}: {len(blank_cell_lines)} table(s) with empty cells.")
         f.write(" \n [minor] Table has empty cells, which are skipped silently. Putting N/A in them makes the "
                 "table easier to follow (WCAG 1.3.1): \n")
@@ -1888,7 +2027,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: a replacement colour is a design choice, so a person picks it
     if low_contrast_lines:
-        issues += ["serious"] * len(low_contrast_lines)
+        issues += [("serious", "Text with too little contrast")] * len(low_contrast_lines)
         logging.warning(f"{filename}: {len(low_contrast_lines)} shape(s) with low contrast text.")
         f.write(" \n [serious] Text with too little contrast (WCAG 1.4.3): \n")
 
@@ -1905,7 +2044,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: better wording depends on the sentence around the link, so a person writes it
     if vague_link_lines:
-        issues += ["moderate"] * len(vague_link_lines)
+        issues += [("moderate", "Link text does not say where it goes")] * len(vague_link_lines)
         logging.warning(f"{filename}: {len(vague_link_lines)} link(s) with text that does not say where they go.")
         f.write(" \n [moderate] Link text does not say where the link goes (WCAG 2.4.4): \n")
 
@@ -1916,7 +2055,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # already fixed, but listed so the score matches what was found
     if header_fixed_lines:
-        issues += ["serious"] * len(header_fixed_lines)
+        issues += [("serious", "Table had no header row")] * len(header_fixed_lines)
         f.write(" \n [serious] Table had no header row, first row now marked as headers (WCAG 1.3.1): \n")
 
         for line in header_fixed_lines:
@@ -1924,7 +2063,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: a first row of data would be read out as headings, so a person adds a real one
     if no_header_lines:
-        issues += ["serious"] * len(no_header_lines)
+        issues += [("serious", "Table has no header row")] * len(no_header_lines)
         logging.warning(f"{filename}: {len(no_header_lines)} table(s) with no header row.")
         f.write(" \n [serious] Table has no header row, and its first row looks like data (WCAG 1.3.1): \n")
 
@@ -1935,7 +2074,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
 
     # report only: unmerging changes the table's layout, so a person decides
     if merged_cell_lines:
-        issues += ["moderate"] * len(merged_cell_lines)
+        issues += [("moderate", "Table has merged or split cells")] * len(merged_cell_lines)
         logging.warning(f"{filename}: {len(merged_cell_lines)} table(s) with merged or split cells.")
         f.write(" \n [moderate] Table has merged or split cells (WCAG 1.3.1): \n")
 
