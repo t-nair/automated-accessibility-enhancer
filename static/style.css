@@ -560,6 +560,89 @@ td .delete-form {
     border-top: 1px solid #eee;
 }
 
+/* the picture of the slide, and the shape list beside it */
+.slide-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 18px;
+    align-items: start;
+}
+
+/* a slide that could not be rendered has only the list, which should not sit in
+   a narrow column with nothing next to it */
+.slide-layout-plain {
+    grid-template-columns: 1fr;
+}
+
+@media (max-width: 800px) {
+    .slide-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* The outlines are placed as percentages of the slide, so they stay on their
+   shapes however wide the picture is drawn. A shape is allowed to hang off the
+   edge of a slide, so whatever falls outside is clipped rather than stretching
+   the box the picture sits in. */
+.slide-page {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid #dce0e4;
+    border-radius: 6px;
+}
+
+.slide-page img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.slide-box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid #1c3d5a;
+    background-color: rgba(28, 61, 90, 0.06);
+}
+
+.slide-box-fixed {
+    border-color: #3c763d;
+    background-color: rgba(60, 118, 61, 0.1);
+}
+
+.slide-box-todo {
+    border-color: #b35c00;
+    background-color: rgba(179, 92, 0, 0.1);
+}
+
+/* the number is what ties a box to its entry in the list, so the colours above
+   are never the only thing saying what happened to a shape */
+.slide-box-number {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background: #1c3d5a;
+    color: white;
+    font-size: 0.75em;
+    font-weight: bold;
+    padding: 1px 5px;
+}
+
+.slide-box-fixed .slide-box-number {
+    background: #3c763d;
+}
+
+.slide-box-todo .slide-box-number {
+    background: #b35c00;
+}
+
+.shape-number {
+    font-size: 0.8em;
+    font-weight: bold;
+    color: #555;
+    min-width: 16px;
+    text-align: right;
+}
+
 .shape-kind {
     font-size: 0.7em;
     border-radius: 4px;
@@ -601,8 +684,9 @@ td .delete-form {
     word-break: break-word;
 }
 
+/* #777 on white is 4.47:1, just under the 4.5:1 this tool asks of everyone else */
 .shape-text-empty {
-    color: #777;
+    color: #6f6f6f;
     font-style: italic;
 }
 

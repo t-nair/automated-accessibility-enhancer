@@ -9,6 +9,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 
 import pdf_runner
+import slide_images
 
 UPLOADS_BUCKET = os.environ.get("UPLOADS_BUCKET", "")
 PROCESSED_BUCKET = os.environ.get("PROCESSED_BUCKET", "")
@@ -298,8 +299,30 @@ def delete_submission_files(submission):
             keys.append(review_key(saved_name))
             keys.extend(review_image_key(saved_name, name) for name in pdf_runner.review_image_names(review))
 
+    # the slide pictures are named in the report, for the same reason: the
+    # website is not allowed to list the bucket and find them itself
+    report = read_report_data(submission)
+
+    if report is not None:
+        keys.extend(slide_image_key(saved_name, name) for name in slide_images.names_in_report(report))
+
     for key in keys:
         delete_object(s3, PROCESSED_BUCKET, key)
+
+
+def slide_image_key(saved_name, image_name):
+    return slide_images.folder_name(saved_name) + "/" + image_name
+
+
+# the caller has already checked the name is one of the report's own slides
+def send_slide_image(submission, image_name):
+    link = get_s3().generate_presigned_url(
+        "get_object",
+        Params={"Bucket": PROCESSED_BUCKET, "Key": slide_image_key(submission["saved_filename"], image_name)},
+        ExpiresIn=DOWNLOAD_LINK_SECONDS,
+    )
+
+    return redirect(link)
 
 
 # the Lambda uploads a stopped PDF's review next to where its results would go

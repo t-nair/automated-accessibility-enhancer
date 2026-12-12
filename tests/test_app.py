@@ -1,6 +1,7 @@
 import io
 import os
 import sys
+import json
 from datetime import datetime
 
 import pytest
@@ -966,3 +967,97 @@ def test_a_decorative_image_is_saved_with_empty_alt_text(client, monkeypatch):
 
     assert decision["classification"] == "decorative"
     assert decision["alt_text"] == ""
+
+
+def a_report_naming_one_slide(image, box):
+    return {
+        "score": 80,
+        "score_after": 95,
+        "fixed_count": 1,
+        "severity_counts": {},
+        "findings": [],
+        "problems": [],
+        "whole_file_findings": [],
+        "language_issues": 0,
+        "stats": {"slides": 1, "described": 1, "already_had": 0, "words_per_slide": 12, "reading_level": 9},
+        "slides": [{
+            "number": 1,
+            "image": image,
+            "findings": [],
+            "shapes": [{"slide": 1, "name": "Picture 2", "kind": "image", "description": "a graph",
+                        "we_added_it": True, "box": box}],
+        }],
+    }
+
+
+def save_report_data(submission, report):
+    with open(os.path.join(storage_module.PROCESSED_FOLDER, submission["alt_text_filename"] + ".json"), "w") as f:
+        json.dump(report, f)
+
+    # the page reads the text report as well, and gives up on both if it is missing
+    with open(os.path.join(storage_module.PROCESSED_FOLDER, submission["alt_text_filename"]), "w") as f:
+        f.write("Slide 1: Picture 2 - a graph")
+
+
+def a_deck_with_a_slide_picture(submission_id, image="slide-1.jpg"):
+    submission = add_submission(submission_id)
+    save_report_data(submission, a_report_naming_one_slide(image, {"left": 10, "top": 20, "width": 30, "height": 40}))
+
+    folder = os.path.join(storage_module.PROCESSED_FOLDER, submission_id + "_Lecture_slides")
+    os.makedirs(folder, exist_ok=True)
+
+    with open(os.path.join(folder, "slide-1.jpg"), "wb") as f:
+        f.write(b"not really a JPEG, but the route never looks inside")
+
+    return submission
+
+
+def test_the_details_page_draws_the_fixed_shapes_on_the_slide(client):
+    a_deck_with_a_slide_picture("pic00001")
+
+    page = client.get("/details/pic00001").get_data(as_text=True)
+
+    assert "/details/pic00001/slide/slide-1.jpg" in page
+    assert "left: 10%; top: 20%; width: 30%; height: 40%" in page
+    assert "slide-box-fixed" in page
+
+
+def test_the_details_page_still_lists_the_shapes_without_a_picture(client):
+    submission = add_submission("pic00002")
+    save_report_data(submission, a_report_naming_one_slide(None, None))
+
+    page = client.get("/details/pic00002").get_data(as_text=True)
+
+    assert "slide-box" not in page
+    assert "Picture 2" in page
+
+
+def test_a_slide_picture_is_sent(client):
+    a_deck_with_a_slide_picture("pic00003")
+
+    response = client.get("/details/pic00003/slide/slide-1.jpg")
+
+    assert response.status_code == 200
+
+
+def test_a_slide_picture_the_report_does_not_name_is_not_sent(client):
+    a_deck_with_a_slide_picture("pic00004")
+
+    assert client.get("/details/pic00004/slide/slide-2.jpg").status_code == 404
+    assert client.get("/details/pic00004/slide/..%2Fpic00004_Lecture_alt_text.json").status_code == 404
+
+
+def test_a_slide_picture_of_someone_elses_deck_is_not_sent(client):
+    a_deck_with_a_slide_picture("pic00005")
+    storage_module.update_submission("pic00005", {"owner_id": SOMEONE_ELSE})
+
+    assert client.get("/details/pic00005/slide/slide-1.jpg").status_code == 404
+
+
+def test_deleting_a_deck_removes_its_slide_pictures(client):
+    a_deck_with_a_slide_picture("pic00006")
+    folder = os.path.join(storage_module.PROCESSED_FOLDER, "pic00006_Lecture_slides")
+
+    client.post("/delete/pic00006", follow_redirects=True)
+
+    assert not os.path.exists(folder)

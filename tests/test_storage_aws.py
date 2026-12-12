@@ -249,7 +249,7 @@ def test_the_slide_by_slide_report_is_sent_back_with_the_deck(monkeypatch, tmp_p
     uploaded = []
 
     class FakeS3:
-        def upload_file(self, path, bucket, key):
+        def upload_file(self, path, bucket, key, ExtraArgs=None):
             uploaded.append(key)
 
     monkeypatch.setattr(lambda_handler, "s3", FakeS3())
@@ -258,6 +258,45 @@ def test_the_slide_by_slide_report_is_sent_back_with_the_deck(monkeypatch, tmp_p
     # the original is already in the uploads bucket; the details page needs the .json
     assert uploaded == ["abc12345_Lecture_alt_text", "abc12345_Lecture_alt_text.json",
                         "abc12345_Lecture_updated.pptx"]
+
+
+def test_the_slide_pictures_are_sent_back_as_jpegs(monkeypatch, tmp_path):
+    (tmp_path / "abc12345_Lecture_alt_text").write_text("x")
+    slides_folder = tmp_path / "abc12345_Lecture_slides"
+    slides_folder.mkdir()
+    (slides_folder / "slide-1.jpg").write_text("x")
+    (slides_folder / "slide-2.jpg").write_text("x")
+
+    uploaded = {}
+
+    class FakeS3:
+        def upload_file(self, path, bucket, key, ExtraArgs=None):
+            uploaded[key] = (ExtraArgs or {}).get("ContentType")
+
+    monkeypatch.setattr(lambda_handler, "s3", FakeS3())
+    lambda_handler.upload_results("abc12345_Lecture.pptx", str(tmp_path))
+
+    # the browser loads these straight from S3, so the type has to be right
+    assert uploaded["abc12345_Lecture_slides/slide-1.jpg"] == "image/jpeg"
+    assert uploaded["abc12345_Lecture_slides/slide-2.jpg"] == "image/jpeg"
+    assert uploaded["abc12345_Lecture_alt_text"] is None
+
+
+def test_a_deleted_deck_takes_its_slide_pictures_with_it(monkeypatch, table):
+    monkeypatch.setattr(storage_aws, "read_report_data", lambda submission: {
+        "slides": [{"number": 1, "image": "slide-1.jpg"}, {"number": 2, "image": None}]})
+    deleted = []
+
+    class FakeS3:
+        def delete_object(self, Bucket, Key):
+            deleted.append(Key)
+
+    monkeypatch.setattr(storage_aws, "get_s3", lambda: FakeS3())
+    storage_aws.delete_submission_files({"id": "abc12345", "saved_filename": "abc12345_Lecture.pptx",
+                                         "alt_text_filename": "abc12345_Lecture_alt_text"})
+
+    assert "abc12345_Lecture_slides/slide-1.jpg" in deleted
+    assert not any(key.endswith("slide-2.jpg") for key in deleted)
 
 
 def test_a_pdfs_results_are_sent_back_in_their_own_folder(monkeypatch, tmp_path):
@@ -273,7 +312,7 @@ def test_a_pdfs_results_are_sent_back_in_their_own_folder(monkeypatch, tmp_path)
     uploaded = []
 
     class FakeS3:
-        def upload_file(self, path, bucket, key):
+        def upload_file(self, path, bucket, key, ExtraArgs=None):
             uploaded.append(key)
 
     monkeypatch.setattr(lambda_handler, "s3", FakeS3())

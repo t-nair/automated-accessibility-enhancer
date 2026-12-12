@@ -1,5 +1,6 @@
 import os
 import sys
+import json
 import threading
 import urllib.request
 
@@ -40,6 +41,39 @@ def add_submission(submission_id, status, **extras):
     storage_module.add_submission(submission)
 
 
+# a report with the slide pictures in it, so the outlines drawn over them are audited too
+def write_a_slide_by_slide_report(folder):
+    from PIL import Image
+
+    report = {
+        "score": 70, "score_after": 90, "fixed_count": 1, "severity_counts": {},
+        "findings": [], "problems": [], "whole_file_findings": [], "language_issues": 0,
+        "stats": {"slides": 1, "described": 1, "already_had": 0, "words_per_slide": 8, "reading_level": 9},
+        "slides": [{
+            "number": 1,
+            "image": "slide-1.jpg",
+            "findings": [],
+            "shapes": [
+                {"slide": 1, "name": "Title 1", "kind": "text", "description": "Week One",
+                 "we_added_it": False, "box": {"left": 5, "top": 4, "width": 90, "height": 17}},
+                {"slide": 1, "name": "Picture 2", "kind": "image", "description": "A bar chart.",
+                 "we_added_it": True, "box": {"left": 10, "top": 30, "width": 40, "height": 40}},
+                {"slide": 1, "name": "Picture 3", "kind": "image", "description": "",
+                 "we_added_it": False, "box": {"left": 55, "top": 30, "width": 40, "height": 40}},
+                {"slide": 1, "name": "Footer 4", "kind": "other", "description": "",
+                 "we_added_it": False, "box": None},
+            ],
+        }],
+    }
+
+    (folder / "slides_report").write_text("Slide 1: added a description to 1 picture.\n", encoding="utf-8")
+    (folder / "slides_report.json").write_text(json.dumps(report), encoding="utf-8")
+
+    pictures = folder / "slides01_Lecture_slides"
+    pictures.mkdir()
+    Image.new("RGB", (800, 600), "white").save(pictures / "slide-1.jpg", "JPEG")
+
+
 # the app on a real port, with one submission in each status. Nothing is ever processed,
 # so the description model is never loaded.
 @pytest.fixture(scope="module")
@@ -58,9 +92,12 @@ def base_url(tmp_path_factory):
     storage_module.setup()
 
     (folder / "done_report.txt").write_text("Slide 1: added a description to 1 picture.\n", encoding="utf-8")
+    write_a_slide_by_slide_report(folder)
     add_submission("queued01", "queued")
     add_submission("process1", "processing")
     add_submission("done0001", "done", alt_text_filename="done_report.txt")
+    add_submission("slides01", "done", alt_text_filename="slides_report",
+                   saved_filename="slides01_Lecture.pptx")
     add_submission("error001", "error", error_message="The file could not be opened.",
                    error_steps=["Open it in PowerPoint", "Save it as .pptx", "Upload it again"])
 
@@ -89,15 +126,23 @@ def axe_source():
 
 # form.submit() skips the page's own checks, the same as a browser without JavaScript
 def submit_with_no_file(page):
-    page.evaluate("document.getElementById('upload-form').submit()")
+    with page.expect_navigation():
+        page.evaluate("document.getElementById('upload-form').submit()")
 
 
 def submit_with_stale_token(page):
-    page.evaluate("""() => {
-        const form = document.getElementById('upload-form');
-        form.querySelector('[name=csrf_token]').value = 'stale';
-        form.submit();
-    }""")
+    with page.expect_navigation():
+        page.evaluate("""() => {
+            const form = document.getElementById('upload-form');
+            form.querySelector('[name=csrf_token]').value = 'stale';
+            form.submit();
+        }""")
+
+
+# the slide pictures live in the second tab, which JavaScript keeps hidden until it
+# is chosen, and axe does not look at anything hidden
+def open_the_slide_by_slide_tab(page):
+    page.click("#tab-slides")
 
 
 SIGNED_OUT = "signed out"
@@ -105,11 +150,12 @@ SIGNED_OUT = "signed out"
 
 # a stale token brings the sign-in page back with a message, without asking Cognito
 def sign_in_with_a_bad_form(page):
-    page.evaluate("""() => {
-        const form = document.querySelector('form');
-        form.querySelector('[name=csrf_token]').value = 'stale';
-        form.submit();
-    }""")
+    with page.expect_navigation():
+        page.evaluate("""() => {
+            const form = document.querySelector('form');
+            form.querySelector('[name=csrf_token]').value = 'stale';
+            form.submit();
+        }""")
 
 
 # every page and state in docs/accessibility-audit.md. The delete confirmation is the
@@ -124,6 +170,7 @@ STATES = [
     ("details queued", "/details/queued01", None, True),
     ("details processing", "/details/process1", None, True),
     ("details done with report", "/details/done0001", None, True),
+    ("details slide by slide with pictures", "/details/slides01", open_the_slide_by_slide_tab, True),
     ("details failed", "/details/error001", None, True),
     ("sign in", "/sign-in", None, SIGNED_OUT),
     ("sign in with a wrong password", "/sign-in", sign_in_with_a_bad_form, SIGNED_OUT),
@@ -150,8 +197,7 @@ def test_page_has_no_axe_violations(base_url, browser, axe_source, path, action,
     page.goto(base_url + path)
 
     if action:
-        with page.expect_navigation():
-            action(page)
+        action(page)
 
     page.evaluate(axe_source)
     violations = page.evaluate("async () => (await axe.run()).violations")

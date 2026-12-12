@@ -200,25 +200,53 @@
                                 <p class="slide-clear">Nothing to fix on this slide.</p>
                             {% endif %}
 
-                            <ul class="shape-list">
-                                {% for shape in slide.shapes %}
-                                    <li class="shape-item">
-                                        {% if shape.we_added_it %}
-                                            <span class="shape-kind shape-kind-generated">gen alt-text</span>
-                                        {% else %}
-                                            <span class="shape-kind shape-kind-{{ shape.kind }}">{{ shape.kind }}</span>
-                                        {% endif %}
-                                        <span class="shape-body">
-                                            <span class="shape-name">{{ shape.name }}</span>
-                                            {% if shape.description %}
-                                                <span class="shape-text">{{ shape.description }}</span>
-                                            {% else %}
-                                                <span class="shape-text shape-text-empty">Nothing for a screen reader to announce.</span>
+                            <div class="slide-layout{% if not slide.image %} slide-layout-plain{% endif %}">
+                                {% if slide.image %}
+                                    <div class="slide-page">
+                                        <img src="{{ url_for('slide_image', submission_id=submission.id, image_name=slide.image) }}"
+                                             alt="Slide {{ slide.number }} as it was uploaded, with numbered outlines on the shapes the report could place. The list beside it says what each number is."
+                                             loading="lazy">
+
+                                        {% for shape in slide.shapes %}
+                                            {% if shape.box %}
+                                                {# the list below says the same thing in words, so a screen reader is
+                                                   spared a run of bare numbers before it gets there #}
+                                                <span class="slide-box{% if shape.we_added_it %} slide-box-fixed{% elif shape.kind == "image" and not shape.description %} slide-box-todo{% endif %}"
+                                                      style="left: {{ shape.box.left }}%; top: {{ shape.box.top }}%; width: {{ shape.box.width }}%; height: {{ shape.box.height }}%;"
+                                                      aria-hidden="true">
+                                                    <span class="slide-box-number">{{ loop.index }}</span>
+                                                </span>
                                             {% endif %}
-                                        </span>
-                                    </li>
-                                {% endfor %}
-                            </ul>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+
+                                <ul class="shape-list">
+                                    {% for shape in slide.shapes %}
+                                        <li class="shape-item">
+                                            {% if slide.image %}
+                                                <span class="shape-number">{{ loop.index }}</span>
+                                            {% endif %}
+                                            {% if shape.we_added_it %}
+                                                <span class="shape-kind shape-kind-generated">gen alt-text</span>
+                                            {% else %}
+                                                <span class="shape-kind shape-kind-{{ shape.kind }}">{{ shape.kind }}</span>
+                                            {% endif %}
+                                            <span class="shape-body">
+                                                <span class="shape-name">{{ shape.name }}</span>
+                                                {% if shape.description %}
+                                                    <span class="shape-text">{{ shape.description }}</span>
+                                                {% else %}
+                                                    <span class="shape-text shape-text-empty">Nothing for a screen reader to announce.</span>
+                                                {% endif %}
+                                                {% if slide.image and not shape.box %}
+                                                    <span class="shape-text shape-text-empty">This one takes its position from the slide layout, so it is not outlined on the picture.</span>
+                                                {% endif %}
+                                            </span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
                         </section>
                     {% endfor %}
                 </div>

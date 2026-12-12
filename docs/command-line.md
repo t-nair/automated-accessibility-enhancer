@@ -9,7 +9,7 @@ python z_reorder.py                       # reads pptx_input/, writes pptx_outpu
 python z_reorder.py my_decks fixed_decks  # or name the folders
 ```
 
-Each deck gets an `_updated.pptx` and an `_alt_text` report. Originals are left where they are; add `--move-originals` to move each one into the output folder once it is done (an existing file there is never replaced).
+Each deck gets an `_updated.pptx`, an `_alt_text` report and, where LibreOffice is installed, a `_slides` folder holding a picture of each slide for the website's report to draw on. Originals are left where they are; add `--move-originals` to move each one into the output folder once it is done (an existing file there is never replaced).
 
 ## A PDF
 
