@@ -44,6 +44,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pdf-export-smoke"
           docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
             --pids-limit=64 --memory=2g --tmpfs /tmp:rw,nosuid,nodev,size=1024m \
+            --user "$(id -u):$(id -g)" \
             --entrypoint python \
             -v "$PWD/tests/fixtures/pdf-export-smoke.html:/smoke/input.html:ro" \
             -v "$RUNNER_TEMP/pdf-export-smoke:/smoke/output" \
