@@ -107,6 +107,8 @@ def item_to_submission(item):
         "captions_done": int(item.get("captions_done", 0)),
         "captions_total": int(item.get("captions_total", 0)),
         "language": item.get("language"),
+        "little_forest_score": int(item["little_forest_score"]) if "little_forest_score" in item else None,
+        "little_forest_scored_at": item.get("little_forest_scored_at"),
     }
 
     if item.get("status") == "processing" and is_stuck(item):

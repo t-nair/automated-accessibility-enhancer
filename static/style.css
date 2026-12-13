@@ -441,6 +441,40 @@ td .delete-form {
     color: #222;
 }
 
+.little-forest-grade {
+    margin: 24px 0;
+    padding: 18px;
+    border: 1px solid #c8d6e2;
+    border-left: 4px solid #1c3d5a;
+    border-radius: 6px;
+    background: #f7fafc;
+}
+
+.little-forest-grade h3 {
+    margin-top: 0;
+}
+
+.little-forest-result {
+    font-size: 1.15em;
+}
+
+.little-forest-warning {
+    padding: 10px 12px;
+    border-radius: 4px;
+    background: #fff4d6;
+}
+
+.little-forest-score-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.little-forest-score-form input {
+    width: 6rem;
+}
+
 .overview-list {
     background-color: #ffffff;
     border: 1px solid #dce0e4;
