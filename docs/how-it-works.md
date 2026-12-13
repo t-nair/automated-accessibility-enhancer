@@ -18,7 +18,7 @@ DynamoDB. When `SUBMISSIONS_TABLE` is set, [app.py](../app.py) uses
 
 1. The upload is saved, recorded in SQLite and put on the queue. The original is kept untouched, so retries and restarts can start again from it.
 2. A `.ppt` is converted to `.pptx` with LibreOffice. A `.pdf` goes to the PDF pipeline instead.
-3. Each slide is rendered to a picture, so the report can draw the shapes it found on the slide they sit on. LibreOffice prints the deck to a PDF and that is turned into one JPEG per slide. A deck that cannot be rendered still gets its report, with the plain list of shapes instead.
+3. Each slide is rendered to a picture, so the report can draw the shapes it found on the slide they sit on. LibreOffice prints the deck to a PDF and that is turned into one JPEG per slide. LibreOffice then draws the same deck a second time as an SVG, which reports where it put each shape: a text box set to grow with its text is measured again by whichever program lays it out, so the height in the file is not always the height in the picture, and the outlines follow the picture. A deck that cannot be rendered still gets its report, with the plain list of shapes instead.
 4. Each slide is put in reading order: title, subtitle, content, then date, footer and slide number. A real title placeholder, or a shape named "title", is used when there is one; otherwise [title_detection.py](../title_detection.py) picks the likely title from its size, position and wording. Running it again changes nothing.
 5. Every picture without usable alt text is described by Claude on Bedrock, using the slide's text as context.
 6. Language, missing titles, contrast, font size and link text are checked, and the language is set if one was chosen.

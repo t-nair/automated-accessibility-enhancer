@@ -1,10 +1,12 @@
 import io
+import shutil
 import os
 import sys
 import json
 from datetime import datetime
 
 import pytest
+from werkzeug.datastructures import FileStorage
 
 # make sure the tests can import the project files from the folder above
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1061,3 +1063,56 @@ def test_deleting_a_deck_removes_its_slide_pictures(client):
     client.post("/delete/pic00006", follow_redirects=True)
 
     assert not os.path.exists(folder)
+
+
+def test_the_notes_beside_a_slide_say_what_changed(client):
+    submission = a_deck_with_a_slide_picture("chg00001")
+    report = a_report_naming_one_slide("slide-1.jpg", {"left": 10, "top": 20, "width": 30, "height": 40})
+    report["slides"][0]["reordered"] = True
+    save_report_data(submission, report)
+
+    page = client.get("/details/chg00001").get_data(as_text=True)
+
+    assert "What we changed" in page
+    assert "Moved the title to the front" in page
+    assert "Added alt text to" in page
+    # and the reading order list is still there to say what the numbers mean
+    assert "Reading order" in page
+    assert "We did not change anything on this slide." not in page
+
+
+def test_a_slide_we_left_alone_says_so(client):
+    submission = a_deck_with_a_slide_picture("chg00002")
+    report = a_report_naming_one_slide("slide-1.jpg", {"left": 10, "top": 20, "width": 30, "height": 40})
+    report["slides"][0]["shapes"][0]["we_added_it"] = False
+    save_report_data(submission, report)
+
+    page = client.get("/details/chg00002").get_data(as_text=True)
+
+    assert "We did not change anything on this slide." in page
+    assert "Added alt text to" not in page
+
+
+# a report written before this change has no "reordered" on its slides at all
+def test_an_older_report_still_shows_its_slides(client):
+    submission = a_deck_with_a_slide_picture("chg00003")
+    report = a_report_naming_one_slide("slide-1.jpg", None)
+    report["slides"][0].pop("image")
+    save_report_data(submission, report)
+
+    page = client.get("/details/chg00003").get_data(as_text=True)
+
+    assert "Picture 2" in page
+    assert "We did not change anything on this slide." not in page
+    assert "Added alt text to" in page
+
+
+# the folder is made at startup, so an upload after it goes missing used to fail
+# until the site was restarted
+def test_an_upload_remakes_its_folder_if_it_has_gone(client):
+    shutil.rmtree(storage_module.UPLOAD_FOLDER)
+    uploaded = FileStorage(io.BytesIO(b"a deck"), filename="Lecture.pptx")
+
+    storage_module.save_upload(uploaded, "gone0001_Lecture.pptx")
+
+    assert os.path.exists(os.path.join(storage_module.UPLOAD_FOLDER, "gone0001_Lecture.pptx"))

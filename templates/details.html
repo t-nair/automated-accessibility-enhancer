@@ -11,7 +11,7 @@
 
 {% include "_header.html" %}
 
-    <main id="main-content">
+    <main id="main-content" class="report-page">
 
         {% with messages = get_flashed_messages() %}
             {% if messages %}
@@ -221,7 +221,33 @@
                                     </div>
                                 {% endif %}
 
-                                <ul class="shape-list">
+                                <div class="slide-notes">
+                                    <h5 class="notes-heading">What we changed</h5>
+
+                                    {% set added = slide.shapes|selectattr("we_added_it")|list %}
+                                    {% if slide.reordered or added %}
+                                        <ul class="change-list">
+                                            {% if slide.reordered %}
+                                                <li class="change-item">Moved the title to the front, so a screen reader reads it first.</li>
+                                            {% endif %}
+                                            {% for shape in slide.shapes %}
+                                                {% if shape.we_added_it %}
+                                                    <li class="change-item">
+                                                        Added alt text to
+                                                        {%- if slide.image %} <span class="shape-number">{{ loop.index }}</span>{% endif %}
+                                                        {{ shape.name }}:
+                                                        <q class="change-text">{{ shape.description }}</q>
+                                                    </li>
+                                                {% endif %}
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        <p class="slide-clear">We did not change anything on this slide.</p>
+                                    {% endif %}
+
+                                    <h5 class="notes-heading">Reading order</h5>
+
+                                    <ul class="shape-list">
                                     {% for shape in slide.shapes %}
                                         <li class="shape-item">
                                             {% if slide.image %}
@@ -245,7 +271,8 @@
                                             </span>
                                         </li>
                                     {% endfor %}
-                                </ul>
+                                    </ul>
+                                </div>
                             </div>
                         </section>
                     {% endfor %}

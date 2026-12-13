@@ -30,7 +30,7 @@ def test_the_names_follow_the_saved_file():
 
 
 def test_no_libreoffice_means_no_pictures_rather_than_a_crash(tmp_path):
-    assert slide_images.render_slides(None, "Lecture.pptx", str(tmp_path), "abc_Lecture.pptx") == {}
+    assert slide_images.render_slides(None, "Lecture.pptx", str(tmp_path), "abc_Lecture.pptx") == ({}, {})
     assert os.listdir(tmp_path) == []
 
 
@@ -38,7 +38,8 @@ def test_a_missing_file_is_reported_as_no_pictures(tmp_path):
     # whatever LibreOffice does with a path that is not there, nothing may escape
     missing = str(tmp_path / "not-a-deck.pptx")
 
-    assert slide_images.render_slides("soffice-that-is-not-installed", missing, str(tmp_path), "x.pptx") == {}
+    assert slide_images.render_slides(
+        "soffice-that-is-not-installed", missing, str(tmp_path), "x.pptx") == ({}, {})
 
 
 def test_a_shape_gets_its_place_on_the_slide_as_percentages():
@@ -123,3 +124,98 @@ def test_the_report_record_carries_the_box():
 
     assert record["box"] == {"left": 0, "top": 0, "width": 100, "height": 100}
     assert z_reorder.describe_shape_for_report(box, 1, False)["box"] is None
+
+
+# a drawing of two slides, cut down to the parts the measuring looks at: the size
+# of a slide, the spare slide LibreOffice puts first, and one box per shape
+A_DRAWING = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500">
+ <g id="dummy-slide" class="Slide">
+  <rect class="BoundingBox" x="0" y="0" width="10" height="10"/>
+ </g>
+ <g id="id1" class="Slide">
+  <g class="Page">
+   <rect class="BoundingBox" x="100" y="50" width="400" height="125"/>
+   <rect class="BoundingBox" x="0" y="0" width="1000" height="500"/>
+  </g>
+ </g>
+ <g id="id2" class="Slide">
+  <g class="Page">
+   <rect class="BoundingBox" x="250" y="250" width="500" height="250"/>
+  </g>
+ </g>
+</svg>
+"""
+
+
+def a_drawing_file(tmp_path, text=A_DRAWING):
+    path = tmp_path / "deck.svg"
+    path.write_text(text, encoding="utf-8")
+
+    return str(path)
+
+
+def test_the_drawing_gives_a_box_per_shape_as_percentages(tmp_path):
+    drawn = slide_images.boxes_from_drawing(a_drawing_file(tmp_path))
+
+    # the spare slide is not one of the deck's, so slide 1 is the first real one
+    assert sorted(drawn) == [1, 2]
+    assert drawn[1][0] == {"left": 10.0, "top": 10.0, "width": 40.0, "height": 25.0}
+    assert drawn[2] == [{"left": 25.0, "top": 50.0, "width": 50.0, "height": 50.0}]
+
+
+def test_a_drawing_without_a_size_measures_nothing(tmp_path):
+    assert slide_images.boxes_from_drawing(
+        a_drawing_file(tmp_path, A_DRAWING.replace('viewBox="0 0 1000 500"', ""))) == {}
+
+
+def test_measuring_survives_libreoffice_not_being_there(tmp_path):
+    assert slide_images.measure_slides(
+        "soffice-that-is-not-installed", "deck.pptx", str(tmp_path), "deck.pptx") == {}
+
+
+def a_record(slide, box):
+    return {"slide": slide, "name": "TextBox 1", "box": box}
+
+
+def test_a_box_takes_the_height_it_was_drawn_at():
+    # the shape says it is 39% tall; the drawing of it is a line taller than that
+    record = a_record(1, {"left": 2.57, "top": 32.21, "width": 42.64, "height": 39.04})
+    drawn = {1: [{"left": 2.57, "top": 32.2, "width": 42.64, "height": 42.51}]}
+
+    z_reorder.use_drawn_boxes([record], drawn)
+
+    assert record["box"] == {"left": 2.57, "top": 32.21, "width": 42.64, "height": 42.51}
+
+
+def test_a_box_with_nothing_like_it_in_the_drawing_is_left_alone():
+    box = {"left": 2.57, "top": 32.21, "width": 42.64, "height": 39.04}
+    record = a_record(1, dict(box))
+
+    # same size, but somewhere else on the slide, and a box on another slide
+    z_reorder.use_drawn_boxes([record], {
+        1: [{"left": 60.0, "top": 32.21, "width": 42.64, "height": 42.51}],
+        2: [{"left": 2.57, "top": 32.21, "width": 42.64, "height": 42.51}],
+    })
+
+    assert record["box"] == box
+
+
+def test_a_shape_with_no_box_is_not_measured():
+    record = a_record(1, None)
+
+    z_reorder.use_drawn_boxes([record], {1: [{"left": 0, "top": 0, "width": 50, "height": 50}]})
+
+    assert record["box"] is None
+
+
+def test_the_nearest_of_several_drawn_boxes_wins():
+    box = {"left": 10.0, "top": 10.0, "width": 30.0, "height": 20.0}
+    record = a_record(1, dict(box))
+
+    z_reorder.use_drawn_boxes([record], {1: [
+        {"left": 10.2, "top": 10.0, "width": 30.0, "height": 99.0},
+        {"left": 10.0, "top": 10.0, "width": 30.0, "height": 22.0},
+    ]})
+
+    assert record["box"]["height"] == 22.0

@@ -269,6 +269,10 @@ def processed_file_for(submission):
 
 
 def save_upload(uploaded_file, saved_name):
+    # the folder is made at startup, but it can go missing while the site is up:
+    # an empty one gets swept up on a laptop, and a container can come back with a
+    # fresh disk. Restarting should not be what it takes to accept a file again.
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     uploaded_file.save(os.path.join(UPLOAD_FOLDER, saved_name))
 
 

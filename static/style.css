@@ -41,6 +41,17 @@ main {
     padding: 0 20px;
 }
 
+/* A slide drawn 700px wide is too small to see what the outlines point at, so the
+   report is allowed the whole width. Its summary stays narrow, because a line of
+   prose 1200px long is hard to find the start of again. */
+main.report-page {
+    max-width: 1200px;
+}
+
+.report-page #panel-summary {
+    max-width: 700px;
+}
+
 footer {
     text-align: center;
     padding: 15px;
@@ -563,7 +574,7 @@ td .delete-form {
 /* the picture of the slide, and the shape list beside it */
 .slide-layout {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: 18px;
     align-items: start;
 }
@@ -600,18 +611,21 @@ td .delete-form {
 .slide-box {
     position: absolute;
     box-sizing: border-box;
-    border: 2px solid #1c3d5a;
+    border: 1px solid rgba(28, 61, 90, 0.5);
     background-color: rgba(28, 61, 90, 0.06);
 }
 
+/* An outline on every shape is a thicket, and shapes are allowed to sit on top of
+   one another, so only the two the notes have something to say about are drawn
+   boldly and the rest are left as a faint guide to where the numbers belong. */
 .slide-box-fixed {
-    border-color: #3c763d;
-    background-color: rgba(60, 118, 61, 0.1);
+    border: 2px solid #3c763d;
+    background-color: rgba(60, 118, 61, 0.12);
 }
 
 .slide-box-todo {
-    border-color: #b35c00;
-    background-color: rgba(179, 92, 0, 0.1);
+    border: 2px solid #b35c00;
+    background-color: rgba(179, 92, 0, 0.12);
 }
 
 /* the number is what ties a box to its entry in the list, so the colours above
@@ -635,12 +649,45 @@ td .delete-form {
     background: #b35c00;
 }
 
+/* the same chip as the one on the picture, so a number in the notes is plainly
+   the number drawn on the slide */
 .shape-number {
-    font-size: 0.8em;
+    align-self: start;
+    background: #1c3d5a;
+    color: white;
+    font-size: 0.75em;
     font-weight: bold;
-    color: #555;
-    min-width: 16px;
-    text-align: right;
+    padding: 1px 5px;
+    border-radius: 3px;
+}
+
+.slide-notes {
+    font-size: 0.95em;
+}
+
+.notes-heading {
+    margin: 0 0 6px 0;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #4a4a4a;
+}
+
+.change-list + .notes-heading,
+.slide-clear + .notes-heading {
+    margin-top: 16px;
+}
+
+.change-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.change-item {
+    border-left: 3px solid #3c763d;
+    padding: 2px 0 2px 8px;
+    margin-bottom: 8px;
 }
 
 .shape-kind {

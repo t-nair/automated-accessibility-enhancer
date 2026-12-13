@@ -622,8 +622,9 @@ def process_one_file(filename, directory, new_directory, progress_callback=None,
 
         try:
             if len(prs.slides) <= slide_images.MAX_SLIDES:
-                pictures = slide_images.render_slides(
+                pictures, drawn = slide_images.render_slides(
                     find_libreoffice(), filepath, new_directory, filename)
+                use_drawn_boxes(counts["shape_records"], drawn)
             else:
                 logging.info(f"{filename}: too many slides to render pictures of.")
         except Exception as e:
@@ -986,6 +987,38 @@ def box_as_percentages(box, slide_width, slide_height):
         "width": round(100 * width / slide_width, 2),
         "height": round(100 * height / slide_height, 2),
     }
+
+
+# how far apart two boxes may be and still be taken for the same shape
+SAME_SHAPE_TOLERANCE = 0.3
+
+
+# A shape's own coordinates say where it belongs, and the picture of the slide
+# shows where LibreOffice drew it. Those agree except on a text box set to grow
+# with its text, which every renderer measures for itself: LibreOffice can end up
+# a line taller than PowerPoint, and an outline from the file then cuts through
+# the last line. Where the drawing has a shape starting in the same place and of
+# the same width, its height is the one to outline, because that is the height in
+# the picture the outline is drawn on.
+def use_drawn_boxes(shape_records, drawn):
+    for record in shape_records:
+        box = record.get("box")
+        match = nearest_drawn_box(box, drawn.get(record["slide"], []))
+
+        if match is not None:
+            box["height"] = match["height"]
+
+
+def nearest_drawn_box(box, drawn):
+    if box is None:
+        return None
+
+    def distance(candidate):
+        return sum(abs(candidate[side] - box[side]) for side in ("left", "top", "width"))
+
+    near = [candidate for candidate in drawn if distance(candidate) <= SAME_SHAPE_TOLERANCE]
+
+    return min(near, key=distance) if near else None
 
 
 def get_text_frames(shapes):
@@ -1775,6 +1808,8 @@ def write_report_data(path, prs, counts, issues, language_issues, pictures=None)
             "image": pictures.get(number),
             "shapes": [shape for shape in counts["shape_records"] if shape["slide"] == number],
             "findings": [finding for finding in counts["findings"] if finding["slide"] == number],
+            # the one fix the page can name per slide; the rest are counted, not placed
+            "reordered": number in counts.get("reordered_slides", []),
         })
 
     data = {
@@ -2176,6 +2211,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
             "small_text": len(small_text_lines), "low_contrast": len(low_contrast_lines), "issues": issues,
             "changes": changes, "reading_level": reading_level, "findings": findings,
             "shape_records": shape_records, "already_described": already_described,
+            "reordered_slides": reordered_slides,
             "words_per_slide": round(words / len(prs.slides)) if len(prs.slides) else 0}
 
 
