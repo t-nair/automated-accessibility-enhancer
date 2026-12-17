@@ -41,6 +41,17 @@ main {
     padding: 0 20px;
 }
 
+/* A slide drawn 700px wide is too small to see what the outlines point at, so the
+   report is allowed the whole width. Its summary stays narrow, because a line of
+   prose 1200px long is hard to find the start of again. */
+main.report-page {
+    max-width: 1200px;
+}
+
+.report-page #panel-summary {
+    max-width: 700px;
+}
+
 footer {
     text-align: center;
     padding: 15px;
@@ -560,6 +571,125 @@ td .delete-form {
     border-top: 1px solid #eee;
 }
 
+/* the picture of the slide, and the shape list beside it */
+.slide-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+/* a slide that could not be rendered has only the list, which should not sit in
+   a narrow column with nothing next to it */
+.slide-layout-plain {
+    grid-template-columns: 1fr;
+}
+
+@media (max-width: 800px) {
+    .slide-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* The outlines are placed as percentages of the slide, so they stay on their
+   shapes however wide the picture is drawn. A shape is allowed to hang off the
+   edge of a slide, so whatever falls outside is clipped rather than stretching
+   the box the picture sits in. */
+.slide-page {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid #dce0e4;
+    border-radius: 6px;
+}
+
+.slide-page img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.slide-box {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid rgba(28, 61, 90, 0.5);
+    background-color: rgba(28, 61, 90, 0.06);
+}
+
+/* An outline on every shape is a thicket, and shapes are allowed to sit on top of
+   one another, so only the two the notes have something to say about are drawn
+   boldly and the rest are left as a faint guide to where the numbers belong. */
+.slide-box-fixed {
+    border: 2px solid #3c763d;
+    background-color: rgba(60, 118, 61, 0.12);
+}
+
+.slide-box-todo {
+    border: 2px solid #b35c00;
+    background-color: rgba(179, 92, 0, 0.12);
+}
+
+/* the number is what ties a box to its entry in the list, so the colours above
+   are never the only thing saying what happened to a shape */
+.slide-box-number {
+    position: absolute;
+    top: 0;
+    left: 0;
+    background: #1c3d5a;
+    color: white;
+    font-size: 0.75em;
+    font-weight: bold;
+    padding: 1px 5px;
+}
+
+.slide-box-fixed .slide-box-number {
+    background: #3c763d;
+}
+
+.slide-box-todo .slide-box-number {
+    background: #b35c00;
+}
+
+/* the same chip as the one on the picture, so a number in the notes is plainly
+   the number drawn on the slide */
+.shape-number {
+    align-self: start;
+    background: #1c3d5a;
+    color: white;
+    font-size: 0.75em;
+    font-weight: bold;
+    padding: 1px 5px;
+    border-radius: 3px;
+}
+
+.slide-notes {
+    font-size: 0.95em;
+}
+
+.notes-heading {
+    margin: 0 0 6px 0;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #4a4a4a;
+}
+
+.change-list + .notes-heading,
+.slide-clear + .notes-heading {
+    margin-top: 16px;
+}
+
+.change-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.change-item {
+    border-left: 3px solid #3c763d;
+    padding: 2px 0 2px 8px;
+    margin-bottom: 8px;
+}
+
 .shape-kind {
     font-size: 0.7em;
     border-radius: 4px;
@@ -601,8 +731,9 @@ td .delete-form {
     word-break: break-word;
 }
 
+/* #777 on white is 4.47:1, just under the 4.5:1 this tool asks of everyone else */
 .shape-text-empty {
-    color: #777;
+    color: #6f6f6f;
     font-style: italic;
 }
 

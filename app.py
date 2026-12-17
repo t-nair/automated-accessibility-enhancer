@@ -11,6 +11,7 @@ from flask import Flask, render_template, request, redirect, url_for, flash, jso
 from werkzeug.utils import secure_filename
 from z_reorder import process_one_file, group_findings
 import pdf_runner
+import slide_images
 from pdf_runner import process_one_pdf
 import auth
 import bug_reports
@@ -671,6 +672,22 @@ def review_image(submission_id, image_name):
         return "Not found", 404
 
     return storage.send_review_image(submission, image_name)
+
+
+@app.route("/details/<submission_id>/slide/<image_name>")
+def slide_image(submission_id, image_name):
+    submission = get_my_submission(submission_id)
+
+    if submission is None:
+        return "Not found", 404
+
+    report = storage.read_report_data(submission)
+
+    # only the pictures the report itself names, so the name can never reach another file
+    if report is None or image_name not in slide_images.names_in_report(report):
+        return "Not found", 404
+
+    return storage.send_slide_image(submission, image_name)
 
 
 @app.route("/review/<submission_id>", methods=["POST"])

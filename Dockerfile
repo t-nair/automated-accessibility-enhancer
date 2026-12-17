@@ -42,7 +42,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 # pipeline/ carries the OCR model it checks by hash, so nothing is downloaded at run time
 COPY pipeline/ pipeline/
-COPY z_reorder.py pdf_runner.py lambda_handler.py title_detection.py title_model.joblib ./
+COPY z_reorder.py pdf_runner.py lambda_handler.py slide_images.py title_detection.py title_model.joblib ./
 
 # awslambdaric is the part that talks to Lambda. It is given the handler to call
 # for each event, in the same module.function form Lambda uses everywhere else.

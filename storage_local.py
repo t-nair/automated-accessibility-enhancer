@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from flask import send_from_directory
 
 import pdf_runner
+import slide_images
 
 UPLOAD_FOLDER = "uploads"
 PROCESSED_FOLDER = "processed"
@@ -226,6 +227,12 @@ def delete_submission_files(submission):
     if os.path.exists(pdf_folder):
         shutil.rmtree(pdf_folder, ignore_errors=True)
 
+    # a deck's slide pictures are a folder of their own as well
+    slides_folder = slide_images_folder(submission["saved_filename"])
+
+    if os.path.exists(slides_folder):
+        shutil.rmtree(slides_folder, ignore_errors=True)
+
 
 def is_pdf(filename):
     return filename.lower().endswith(".pdf")
@@ -233,6 +240,10 @@ def is_pdf(filename):
 
 def pdf_output_folder(saved_name):
     return os.path.join(PROCESSED_FOLDER, os.path.splitext(saved_name)[0] + "_pdf")
+
+
+def slide_images_folder(saved_name):
+    return os.path.join(PROCESSED_FOLDER, slide_images.folder_name(saved_name))
 
 
 # the folder holding the original upload, or None if it is gone. Older versions moved
@@ -258,6 +269,10 @@ def processed_file_for(submission):
 
 
 def save_upload(uploaded_file, saved_name):
+    # the folder is made at startup, but it can go missing while the site is up:
+    # an empty one gets swept up on a laptop, and a container can come back with a
+    # fresh disk. Restarting should not be what it takes to accept a file again.
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
     uploaded_file.save(os.path.join(UPLOAD_FOLDER, saved_name))
 
 
@@ -323,6 +338,11 @@ def send_review_image(submission, image_name):
     folder = os.path.join(pdf_output_folder(saved_name), pdf_runner.images_folder_name(saved_name))
 
     return send_from_directory(folder, image_name)
+
+
+# the caller has already checked the name is one of the report's own slides
+def send_slide_image(submission, image_name):
+    return send_from_directory(slide_images_folder(submission["saved_filename"]), image_name)
 
 
 def save_image_decisions(submission, decisions):

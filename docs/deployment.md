@@ -79,7 +79,7 @@ progress first (see open decisions).
 | Python 3.11 or 3.12 | OCR for scanned PDFs (`rapidocr-onnxruntime`) does not support newer versions |
 | AWS credentials that can call Bedrock in `us-east-1` | Image descriptions. Without them pictures get a placeholder that the report flags |
 | Room for uploads | See "Where data is kept" |
-| LibreOffice (optional) | Only for old `.ppt` files |
+| LibreOffice (optional) | Old `.ppt` files, and the slide pictures in the report |
 | Chrome, Chromium or Edge | Only for PDF uploads; set `PDF_PIPELINE_CHROME` if it is not on `PATH` |
 | A reverse proxy that handles HTTPS | Waitress does not do TLS |
 

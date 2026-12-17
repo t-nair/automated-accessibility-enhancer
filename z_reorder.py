@@ -19,6 +19,7 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.shapes.picture import Picture
 from PIL import Image
 from title_detection import guess_title, _ph_chain, DEFAULT_PT, FURNITURE_PH
+import slide_images
 
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 
@@ -613,12 +614,28 @@ def process_one_file(filename, directory, new_directory, progress_callback=None,
             f.write(changes_summary(counts["changes"] + language_changes))
             f.write(details.getvalue())
 
+        # A picture of each slide, for the report to draw its findings on. It is
+        # rendered from the file as it was uploaded, before the fixed copy is
+        # saved below, because the report is about what arrived. Like the report
+        # data, a failure here only costs the page view.
+        pictures = {}
+
+        try:
+            if len(prs.slides) <= slide_images.MAX_SLIDES:
+                pictures, drawn = slide_images.render_slides(
+                    find_libreoffice(), filepath, new_directory, filename)
+                use_drawn_boxes(counts["shape_records"], drawn)
+            else:
+                logging.info(f"{filename}: too many slides to render pictures of.")
+        except Exception as e:
+            logging.exception(f"Could not render the slides of {filename}. Error: {e}")
+
         # the same findings again, arranged for the web page. The text file above is
         # the one to keep or send on; this one is only so the report can be read a
         # slide at a time instead of as one long block.
         # so a failure here only costs the page view, never the deck or the text report
         try:
-            write_report_data(alt_text_output_file + ".json", prs, counts, issues, language_issues)
+            write_report_data(alt_text_output_file + ".json", prs, counts, issues, language_issues, pictures)
         except Exception as e:
             logging.exception(f"Could not write the report data for {filename}. Error: {e}")
     except Exception as e:
@@ -914,6 +931,94 @@ def get_shapes(shapes):
             yield from get_shapes(shape.shapes)
         else:
             yield shape
+
+
+# Yields what get_shapes yields, but with each shape's box on the slide in EMU,
+# or None where the shape has no position of its own. A group gives the shapes
+# inside it their own coordinate space, so stepping into one carries that
+# group's offset and scale along, and nested groups multiply up on the way down.
+def get_shapes_with_box(shapes, offset_x=0, offset_y=0, scale_x=1, scale_y=1):
+    for shape in shapes:
+        box = placed_box(shape, offset_x, offset_y, scale_x, scale_y)
+
+        if get_shape_type(shape) != MSO_SHAPE_TYPE.GROUP:
+            yield shape, box
+        elif box is None:
+            # no position for the group means no coordinate space for its children
+            yield from ((inside, None) for inside in get_shapes(shape.shapes))
+        else:
+            yield from get_shapes_with_box(shape.shapes, *child_space(shape, offset_x, offset_y, scale_x, scale_y))
+
+
+def placed_box(shape, offset_x, offset_y, scale_x, scale_y):
+    # a placeholder that takes its position from the layout reports None for all four
+    if None in (shape.left, shape.top, shape.width, shape.height):
+        return None
+
+    return (offset_x + shape.left * scale_x, offset_y + shape.top * scale_y,
+            shape.width * scale_x, shape.height * scale_y)
+
+
+def child_space(group, offset_x, offset_y, scale_x, scale_y):
+    offset, extents = group._element.chOff, group._element.chExt
+
+    if offset is None or extents is None or not extents.cx or not extents.cy:
+        # a group with no child space of its own: the shapes inside are already
+        # measured in the space the group itself sits in
+        return offset_x, offset_y, scale_x, scale_y
+
+    inside_x = scale_x * group.width / extents.cx
+    inside_y = scale_y * group.height / extents.cy
+
+    return (offset_x + group.left * scale_x - offset.x * inside_x,
+            offset_y + group.top * scale_y - offset.y * inside_y,
+            inside_x, inside_y)
+
+
+def box_as_percentages(box, slide_width, slide_height):
+    if box is None or not slide_width or not slide_height:
+        return None
+
+    left, top, width, height = box
+
+    return {
+        "left": round(100 * left / slide_width, 2),
+        "top": round(100 * top / slide_height, 2),
+        "width": round(100 * width / slide_width, 2),
+        "height": round(100 * height / slide_height, 2),
+    }
+
+
+# how far apart two boxes may be and still be taken for the same shape
+SAME_SHAPE_TOLERANCE = 0.3
+
+
+# A shape's own coordinates say where it belongs, and the picture of the slide
+# shows where LibreOffice drew it. Those agree except on a text box set to grow
+# with its text, which every renderer measures for itself: LibreOffice can end up
+# a line taller than PowerPoint, and an outline from the file then cuts through
+# the last line. Where the drawing has a shape starting in the same place and of
+# the same width, its height is the one to outline, because that is the height in
+# the picture the outline is drawn on.
+def use_drawn_boxes(shape_records, drawn):
+    for record in shape_records:
+        box = record.get("box")
+        match = nearest_drawn_box(box, drawn.get(record["slide"], []))
+
+        if match is not None:
+            box["height"] = match["height"]
+
+
+def nearest_drawn_box(box, drawn):
+    if box is None:
+        return None
+
+    def distance(candidate):
+        return sum(abs(candidate[side] - box[side]) for side in ("left", "top", "width"))
+
+    near = [candidate for candidate in drawn if distance(candidate) <= SAME_SHAPE_TOLERANCE]
+
+    return min(near, key=distance) if near else None
 
 
 def get_text_frames(shapes):
@@ -1662,16 +1767,16 @@ SLIDE_IN_LINE = re.compile(r"^Slide ([0-9]+)")
 
 # the lines a section writes already start with the slide they belong to, so the
 # page can group them without every check having to report itself twice
-def describe_shape_for_report(shape, slide_number, we_added_it):
+def describe_shape_for_report(shape, slide_number, we_added_it, box=None):
     if is_picture(shape):
-        return {"slide": slide_number, "name": shape.name, "kind": "image",
+        return {"slide": slide_number, "name": shape.name, "kind": "image", "box": box,
                 "description": get_picture_alt_text(shape) or "", "we_added_it": we_added_it}
 
     if shape.has_text_frame and shape.text.strip():
-        return {"slide": slide_number, "name": shape.name, "kind": "text",
+        return {"slide": slide_number, "name": shape.name, "kind": "text", "box": box,
                 "description": shape.text.strip(), "we_added_it": False}
 
-    return {"slide": slide_number, "name": shape.name, "kind": "other",
+    return {"slide": slide_number, "name": shape.name, "kind": "other", "box": box,
             "description": "", "we_added_it": False}
 
 
@@ -1690,15 +1795,21 @@ def note_findings(findings, severity, wcag, summary, lines):
         })
 
 
-def write_report_data(path, prs, counts, issues, language_issues):
+def write_report_data(path, prs, counts, issues, language_issues, pictures=None):
     counted = count_severities(issues)
+    pictures = pictures or {}
     slides = []
 
     for number in range(1, len(prs.slides) + 1):
         slides.append({
             "number": number,
+            # only set where the slide was rendered, so the page knows when to
+            # fall back to the plain list of shapes
+            "image": pictures.get(number),
             "shapes": [shape for shape in counts["shape_records"] if shape["slide"] == number],
             "findings": [finding for finding in counts["findings"] if finding["slide"] == number],
+            # the one fix the page can name per slide; the rest are counted, not placed
+            "reordered": number in counts.get("reordered_slides", []),
         })
 
     data = {
@@ -1925,7 +2036,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
         # read the shapes back after reordering, so the report lists them in the
         # order a screen reader will actually announce them. Groups are opened up,
         # since a picture inside a group needs a description as much as any other
-        for shape in list(get_shapes(slide.shapes)):
+        for shape, box in list(get_shapes_with_box(slide.shapes)):
             needed_caption = needs_caption(shape)
             alt_text_before = get_picture_alt_text(shape) if needed_caption else None
 
@@ -1934,7 +2045,9 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
             if severity:
                 issues.append((severity, "Image has no real description"))
 
-            shape_records.append(describe_shape_for_report(shape, slide_number, needed_caption))
+            shape_records.append(describe_shape_for_report(
+                shape, slide_number, needed_caption,
+                box_as_percentages(box, prs.slide_width, prs.slide_height)))
 
             if is_picture(shape) and not needed_caption:
                 already_described += 1
@@ -2098,6 +2211,7 @@ def fix_titles_and_log_alt_text(prs, f, filename, progress_callback=None):
             "small_text": len(small_text_lines), "low_contrast": len(low_contrast_lines), "issues": issues,
             "changes": changes, "reading_level": reading_level, "findings": findings,
             "shape_records": shape_records, "already_described": already_described,
+            "reordered_slides": reordered_slides,
             "words_per_slide": round(words / len(prs.slides)) if len(prs.slides) else 0}
 
 

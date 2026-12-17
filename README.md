@@ -29,7 +29,7 @@ You need **Python 3.11, 3.12 or 3.13** (OCR of scanned PDFs needs 3.11 or 3.12; 
 
 | Optional | For |
 |---|---|
-| LibreOffice | Old `.ppt` files. `.pptx` works without it |
+| LibreOffice | Old `.ppt` files, and the slide pictures in the report. Everything else works without it |
 | Chrome, Chromium or Edge | PDF uploads (set `PDF_PIPELINE_CHROME` if it is not found) |
 
 ```bash
@@ -45,7 +45,7 @@ Open http://localhost:5000. To use another port, set `PORT` first (`$env:PORT=50
 
 **Image descriptions** use the usual AWS credentials (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, or a profile). `BEDROCK_MODEL_ID` picks the model and `BEDROCK_REGION` the region (default `us-east-1`). Without credentials, files are still fixed; pictures get a placeholder description that the report flags.
 
-**LibreOffice:** `winget install --id TheDocumentFoundation.LibreOffice` on Windows, `sudo apt install libreoffice-impress` on Linux. Without it, `.ppt` uploads are turned away with a message explaining what to do.
+**LibreOffice:** `winget install --id TheDocumentFoundation.LibreOffice` on Windows, `sudo apt install libreoffice-impress` on Linux. Without it, `.ppt` uploads are turned away with a message explaining what to do, and the report falls back to listing each slide's shapes instead of picturing them.
 
 On Windows, if `python` is not recognized, reinstall Python with "Add python.exe to PATH" ticked, or use `py`.
 

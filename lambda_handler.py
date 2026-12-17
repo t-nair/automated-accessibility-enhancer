@@ -23,6 +23,7 @@ import boto3
 
 from z_reorder import process_one_file
 import pdf_runner
+import slide_images
 from pdf_runner import process_one_pdf
 
 # z_reorder calls logging.basicConfig(filename=...) when it is imported, which
@@ -332,13 +333,24 @@ def upload_results(key, output_folder):
             if name.endswith(PDF_RESULT_SUFFIXES):
                 to_upload.append(pdf_folder + "/" + name)
 
+    slides_folder = slide_images.folder_name(os.path.basename(key))
+
+    if os.path.isdir(os.path.join(output_folder, slides_folder)):
+        for name in os.listdir(os.path.join(output_folder, slides_folder)):
+            if name.endswith(".jpg"):
+                to_upload.append(slides_folder + "/" + name)
+
     for produced in sorted(to_upload):
         destination = produced if not prefix else prefix + "/" + produced
+        # the browser fetches a slide picture straight from S3, so it needs its
+        # real type or it arrives as something to download instead of to show
+        extra = {"ContentType": "image/jpeg"} if produced.endswith(".jpg") else None
 
         s3.upload_file(
             os.path.join(output_folder, produced),
             PROCESSED_BUCKET,
             destination,
+            ExtraArgs=extra,
         )
         logging.info(f"Uploaded s3://{PROCESSED_BUCKET}/{destination}")
 

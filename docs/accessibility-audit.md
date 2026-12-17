@@ -77,6 +77,7 @@ they also cover the mixed case, which is what faculty actually see.
 | Processing | a submission in `processing` — progress box and delete button | 0 | 26 | 1 node (AAA) |
 | Done, with report | a submission in `done` with a report file on disk — download link and `<pre>` report | 0 | 22 | 1 node (AAA) |
 | Failed | a submission in `error`, with an error message and three recovery steps | 0 | 26 | 7 nodes (AAA) |
+| Slide by slide, with pictures | a submission in `done` whose report names a picture per slide — the second tab, opened, showing each slide with its shapes outlined | 0 | 38 | 6 nodes (AAA) |
 
 ### Delete confirmation
 
@@ -101,7 +102,7 @@ page's flash state above, and is clean at A and AA.
 | WCAG criterion | [1.4.6 Contrast (Enhanced)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-enhanced.html), Level **AAA** |
 | axe impact | serious |
 | Needs | 7:1 for normal text |
-| Pages and states | status page with submissions (3 nodes); details page processing (1), done (1), failed (7) |
+| Pages and states | status page with submissions (3 nodes); details page processing (1), done (1), failed (7), slide by slide (6) |
 
 | Element | Colours | Ratio | Where |
 |---|---|---|---|
@@ -109,12 +110,20 @@ page's flash state above, and is clean at A and AA.
 | `.status-done` badge | `#3c763d` on `#dff0d8` | 4.56:1 | status table, details page |
 | `.status-processing` badge | `#7a5b00` on `#fff3cd` | 5.70:1 | status table, details page |
 | `.error-box` body text, its "Try this:" lead-in and the recovery steps | `#a94442` on `#f2dede` | 4.53:1 | details page, failed |
+| `.slide-clear` "Nothing to fix on this slide." | `#3c763d` on `#ffffff` | 5.45:1 | details page, slide by slide |
+| `.shape-kind-generated` badge | `#ffffff` on `#3c763d` | 5.45:1 | details page, slide by slide |
+| `.shape-text-empty` lines | `#6f6f6f` on `#ffffff` | 5.02:1 | details page, slide by slide |
 
-`.status-queued` (`#444` on `#e8eaed`) clears 7:1 and is not listed.
+`.status-queued` (`#444` on `#e8eaed`) clears 7:1 and is not listed, and neither do the
+outlines drawn over a slide picture or their numbers.
+
+`.shape-text-empty` was `#777` on white, which is 4.47:1 and failed 1.4.3 at AA. Adding the
+slide pictures to this audit is what brought it to light, because no earlier state put a
+shape with no alt text on the page. It is now `#6f6f6f`.
 
 Every one of these passes 1.4.3 Contrast (Minimum) at AA, which needs 4.5:1. They fail only
 the AAA threshold. This project targets Level A and AA, so **no issue was filed**. If the
-target ever moves to AAA, the fix is to darken those four foreground colours in
+target ever moves to AAA, the fix is to darken those foreground colours in
 `static/style.css`; the backgrounds can stay as they are.
 
 ---
