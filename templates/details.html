@@ -95,6 +95,51 @@
                 </a>
             </p>
 
+            {% if submission.saved_filename.lower().endswith(".pdf") %}
+                <section class="little-forest-grade" aria-labelledby="little-forest-heading">
+                    <h3 id="little-forest-heading">Optional final grade from Little Forest</h3>
+                    <p>
+                        Your accessible PDF is already complete. This last step does not change the file
+                        and it never blocks your download.
+                    </p>
+
+                    {% if submission.little_forest_score is not none %}
+                        <p class="little-forest-result">
+                            Final external grade:
+                            <strong>{{ submission.little_forest_score }}/100</strong>
+                            <span>(Little Forest Score Before AI)</span>
+                        </p>
+                    {% endif %}
+
+                    <ol>
+                        <li>Download the accessible PDF above.</li>
+                        <li>
+                            <a href="{{ little_forest_url }}" target="_blank" rel="noopener noreferrer">
+                                Open Little Forest
+                            </a>
+                            and start a workflow with that PDF.
+                        </li>
+                        <li>Copy only the <strong>Score Before AI</strong> into the field below.</li>
+                    </ol>
+
+                    <p class="little-forest-warning">
+                        Do not use Little Forest's corrected download here: its remediation would replace
+                        the pipeline's tags. Do not upload PHI, PII, or FERPA-protected material.
+                    </p>
+
+                    <form action="{{ url_for('save_little_forest_score', submission_id=submission.id) }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label for="little-forest-score">Score Before AI (0-100)</label>
+                        <div class="little-forest-score-form">
+                            <input id="little-forest-score" name="little_forest_score" type="number"
+                                   min="0" max="100" step="1" required
+                                   value="{{ submission.little_forest_score if submission.little_forest_score is not none else '' }}">
+                            <button type="submit">Save final grade</button>
+                        </div>
+                    </form>
+                </section>
+            {% endif %}
+
             <h3>Accessibility Report</h3>
 
             {% if report %}

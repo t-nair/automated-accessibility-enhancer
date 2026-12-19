@@ -41,7 +41,9 @@ def setup():
             error_steps TEXT,
             retry_count INTEGER,
             submitted_at TEXT,
-            language TEXT
+            language TEXT,
+            little_forest_score INTEGER,
+            little_forest_scored_at TEXT
         )
     """)
 
@@ -50,6 +52,12 @@ def setup():
 
     if "language" not in columns:
         connection.execute("ALTER TABLE submissions ADD COLUMN language TEXT")
+
+    if "little_forest_score" not in columns:
+        connection.execute("ALTER TABLE submissions ADD COLUMN little_forest_score INTEGER")
+
+    if "little_forest_scored_at" not in columns:
+        connection.execute("ALTER TABLE submissions ADD COLUMN little_forest_scored_at TEXT")
 
     connection.commit()
     connection.close()
@@ -104,8 +112,9 @@ def add_submission(submission):
     connection.execute("""
         INSERT INTO submissions
         (id, owner_id, original_filename, saved_filename, status,
-         alt_text_filename, error_message, error_steps, retry_count, submitted_at, language)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         alt_text_filename, error_message, error_steps, retry_count, submitted_at, language,
+         little_forest_score, little_forest_scored_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         submission["id"],
         submission["owner_id"],
@@ -118,6 +127,8 @@ def add_submission(submission):
         submission["retry_count"],
         submission["submitted_at"],
         submission.get("language"),
+        submission.get("little_forest_score"),
+        submission.get("little_forest_scored_at"),
     ))
     connection.commit()
     connection.close()

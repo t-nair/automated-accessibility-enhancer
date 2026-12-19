@@ -53,6 +53,7 @@ app.wsgi_app = _mount_under_known_prefix(app.wsgi_app)
 
 ALLOWED_EXTENSIONS = (".pptx", ".ppt", ".pdf")
 MAX_FILE_SIZE_MB = 50
+LITTLE_FOREST_URL = "https://leaf.littleforest.co.uk"
 
 # several files can be sent at once, so the whole request is allowed to be larger than
 # one file. Anything past this is refused before it reaches the disk.
@@ -491,7 +492,44 @@ def details(submission_id):
         report["problems"] = group_findings(report.get("findings") or [])
 
     return render_template("details.html", submission=matching_submission,
-                           report_text=report_text, report=report)
+                           report_text=report_text, report=report,
+                           little_forest_url=LITTLE_FOREST_URL)
+
+
+@app.route("/little-forest-score/<submission_id>", methods=["POST"])
+def save_little_forest_score(submission_id):
+    """Record Little Forest's Score Before AI for a completed rebuilt PDF.
+
+    Little Forest is deliberately a manual, optional last step. The PDF pipeline
+    never waits on this value and this route never sends a document off-site.
+    """
+    submission = get_my_submission(submission_id)
+
+    if submission is None:
+        flash("That submission could not be found.")
+        return redirect(url_for("status"))
+
+    if submission["status"] != "done" or not is_pdf(submission["saved_filename"]):
+        flash("A Little Forest grade can only be recorded for a completed PDF.")
+        return redirect(url_for("details", submission_id=submission_id))
+
+    raw_score = request.form.get("little_forest_score", "").strip()
+
+    try:
+        score = int(raw_score)
+    except ValueError:
+        score = -1
+
+    if str(score) != raw_score or score < 0 or score > 100:
+        flash("Enter Little Forest's Score Before AI as a whole number from 0 to 100.")
+        return redirect(url_for("details", submission_id=submission_id))
+
+    storage.update_submission(submission_id, {
+        "little_forest_score": score,
+        "little_forest_scored_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    })
+    flash("Little Forest's Score Before AI was saved as the final external grade.")
+    return redirect(url_for("details", submission_id=submission_id))
 
 
 @app.route("/progress/<submission_id>")

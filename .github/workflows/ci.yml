@@ -30,6 +30,33 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest tests/ -q
 
+  # Exercise the same Debian Chromium binary and restricted launch mode used by
+  # Lambda. The read-only root, dropped capabilities and no-new-privileges flag
+  # catch browser startup assumptions before a production image is deployed.
+  pdf-export-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pipeline image
+        run: docker build --provenance=false --platform linux/amd64 -t aae-pipeline-smoke -f Dockerfile .
+      - name: Export a tagged PDF in a restricted container
+        run: |
+          mkdir -p "$RUNNER_TEMP/pdf-export-smoke"
+          docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=64 --memory=2g --tmpfs /tmp:rw,nosuid,nodev,size=1024m \
+            --user "$(id -u):$(id -g)" \
+            --entrypoint python \
+            -v "$PWD/tests/fixtures/pdf-export-smoke.html:/smoke/input.html:ro" \
+            -v "$RUNNER_TEMP/pdf-export-smoke:/smoke/output" \
+            aae-pipeline-smoke -c \
+            "from pipeline.chrome_pdf import export_tagged_pdf; export_tagged_pdf('/smoke/input.html', '/smoke/output/output.pdf')"
+      - name: Verify the PDF structure
+        run: |
+          docker run --rm --entrypoint python \
+            -v "$RUNNER_TEMP/pdf-export-smoke:/smoke/output:ro" \
+            aae-pipeline-smoke -c \
+            "from pathlib import Path; from pipeline.cli import _verify_output; result=_verify_output(Path('/smoke/output/output.pdf')); print(result); assert result['passed'], result"
+
   # Checks the Terraform is well formed. Needs no AWS access, so it runs on
   # every pull request, forks included.
   terraform-check:
@@ -50,7 +77,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       vars.AWS_PLAN_ROLE_ARN != ''
-    needs: [test, terraform-check]
+    needs: [test, pdf-export-smoke, terraform-check]
     runs-on: ubuntu-latest
     permissions: { id-token: write, contents: read }
     steps:
@@ -80,7 +107,7 @@ jobs:
   # for approval.
   deploy:
     if: github.event_name == 'push' && vars.AWS_APPLY_ROLE_ARN != ''
-    needs: [test, terraform-check]
+    needs: [test, pdf-export-smoke, terraform-check]
     runs-on: ubuntu-latest
     environment: production
     permissions: { id-token: write, contents: read }

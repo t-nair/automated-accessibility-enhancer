@@ -20,7 +20,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libreoffice-impress chromium libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-ENV PDF_PIPELINE_CHROME=/usr/bin/chromium
+# Run the real Debian binary rather than /usr/bin/chromium's shell wrapper.
+# Lambda also blocks Chromium's normal zygote/fork process model, so the PDF
+# exporter uses its restricted single-process launch mode in this image.
+ENV PDF_PIPELINE_CHROME=/usr/lib/chromium/chromium
+ENV PDF_PIPELINE_RESTRICTED_CHROME=1
 
 # LibreOffice writes a user profile the first time it runs, and /tmp is the only
 # writable place in a Lambda container. Without this the conversion fails with a

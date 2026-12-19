@@ -126,6 +126,65 @@ def test_updating_a_submission_changes_it(client):
     assert storage_module.get_submission("edit0001")["status"] == "done"
 
 
+def test_completed_pdf_can_record_little_forest_score_without_changing_status(client):
+    add_submission(
+        "forest01",
+        original_filename="Lecture.pdf",
+        saved_filename="forest01_Lecture.pdf",
+        status="done",
+    )
+
+    response = client.post(
+        "/little-forest-score/forest01",
+        data={"little_forest_score": "47"},
+        follow_redirects=True,
+    )
+
+    saved = storage_module.get_submission("forest01")
+    assert response.status_code == 200
+    assert saved["little_forest_score"] == 47
+    assert saved["little_forest_scored_at"]
+    assert saved["status"] == "done"
+    assert b"47/100" in response.data
+
+
+@pytest.mark.parametrize("score", ["", "-1", "101", "45.5", "words"])
+def test_little_forest_score_must_be_a_whole_percentage(client, score):
+    add_submission(
+        "forest02",
+        original_filename="Lecture.pdf",
+        saved_filename="forest02_Lecture.pdf",
+        status="done",
+    )
+
+    response = client.post(
+        "/little-forest-score/forest02",
+        data={"little_forest_score": score},
+        follow_redirects=True,
+    )
+
+    assert b"whole number from 0 to 100" in response.data
+    assert storage_module.get_submission("forest02")["little_forest_score"] is None
+
+
+def test_little_forest_grade_is_only_offered_after_pdf_finishes(client):
+    add_submission(
+        "forest03",
+        original_filename="Lecture.pdf",
+        saved_filename="forest03_Lecture.pdf",
+        status="processing",
+    )
+
+    response = client.post(
+        "/little-forest-score/forest03",
+        data={"little_forest_score": "88"},
+        follow_redirects=True,
+    )
+
+    assert b"only be recorded for a completed PDF" in response.data
+    assert storage_module.get_submission("forest03")["little_forest_score"] is None
+
+
 def test_only_my_submissions_are_listed(client):
     add_submission("mine0001", owner_id=MY_OWNER_ID)
     add_submission("their001", owner_id=SOMEONE_ELSE)
