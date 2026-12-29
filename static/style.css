@@ -242,12 +242,12 @@ th, td {
 
 .status-error {
     background-color: #f2dede;
-    color: #a94442;
+     color: #7E1515;
 }
 
 .status-processing {
     background-color: #fff3cd;
-    color: #7a5b00;
+    color:#594303;
 }
 
 .status-queued {
@@ -257,7 +257,7 @@ th, td {
 
 .status-done {
     background-color: #dff0d8;
-    color: #3c763d;
+    color: #195719;
 }
 
 .status-needs_review {
@@ -340,7 +340,7 @@ td .delete-form {
 .error-box {
     background-color: #f2dede;
     border: 1px solid #a94442;
-    color: #a94442;
+    color:#7E1515;
     padding: 10px 15px;
     margin: 15px 0;
 }
